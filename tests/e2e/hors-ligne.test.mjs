@@ -18,6 +18,8 @@ before(async () => {
   profil = fs.mkdtempSync(path.join(os.tmpdir(), 'strasbourg-profil-'));
   ctx = await chromium.launchPersistentContext(profil, { args: ARGS, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
   page = ctx.pages()[0] || await ctx.newPage();
+  page.on('pageerror', (e) => console.log('  [erreur page]', e.message));
+  page.on('console', (m) => { if (m.type() === 'error') console.log('  [console]', m.text().slice(0, 200)); });
   cdp = await ctx.newCDPSession(page);
   await cdp.send('ServiceWorker.enable');
   fs.mkdirSync(CAPTURES, { recursive: true });
@@ -51,6 +53,12 @@ async function verifierAppli({ avecFondDeCarte }) {
   assert.ok(r.recherche >= 1, 'la recherche trouve « Homme de Fer »');
   assert.ok(r.passages >= 1, 'la fiche arrêt a des passages');
   assert.ok(r.solutions >= 1, 'un itinéraire est calculé');
+  // les couches propres à l'appli (arrêts, tracés, musées) sont rejouées
+  await page.waitForFunction(() => {
+    const c = Carte.instance();
+    return c.getLayer('cts-stations-points') && c.getLayer('cts-traces-lignes') && c.getLayer('musees-points') &&
+      c.queryRenderedFeatures({ layers: ['cts-stations-points'] }).length > 0;
+  }, null, { timeout: 20000 });
   if (avecFondDeCarte) {
     await page.waitForFunction(() => Carte.instance().loaded() &&
       Carte.instance().querySourceFeatures('protomaps', { sourceLayer: 'roads' }).length > 20, null, { timeout: 30000 });
@@ -80,6 +88,7 @@ test('carte installée, mode avion, service worker arrêté : le fond de carte s
   await arreterServiceWorker();
   await page.reload({ timeout: 20000 });
   await verifierAppli({ avecFondDeCarte: true });
+  await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(CAPTURES, 'hors-ligne-sw-arrete.png') });
 });
 

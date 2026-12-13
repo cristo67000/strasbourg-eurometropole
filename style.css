@@ -21,6 +21,10 @@ body.sombre {
 
 * { box-sizing: border-box; }
 
+/* L'attribut `hidden` doit l'emporter sur tout `display` posé plus bas : sans
+   cette règle, `#fiche { display: flex }` laissait un panneau vide à l'écran. */
+[hidden] { display: none !important; }
+
 html, body {
   margin: 0;
   padding: 0;
@@ -187,6 +191,35 @@ html, body {
 #resultats li .type.arret {
   color: var(--accent);
   font-weight: 600;
+}
+
+/* ---- avis (nouvelle version disponible) ---- */
+
+#avis {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+  padding: 6px 6px 6px 14px;
+  font-size: 14px;
+  color: var(--texte);
+  background: var(--fond);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  box-shadow: var(--ombre);
+  pointer-events: auto;
+}
+
+#avis button {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--accent-plein, #1a5fb4);
+  border: none;
+  border-radius: 9px;
+  cursor: pointer;
 }
 
 /* ---- fiche (panneau bas) ---- */
