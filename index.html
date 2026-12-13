@@ -80,23 +80,25 @@
     <div id="fiche-corps" tabindex="0" role="group" aria-labelledby="fiche-titre"></div>
   </aside>
 
-  <script src="lib/maplibre-gl.js"></script>
-  <script src="lib/pmtiles.js"></script>
-  <script src="lib/basemaps.js"></script>
-  <!-- ordre imposé par les dépendances : outils.js d'abord, app.js expose
+  <script defer src="lib/maplibre-gl.js"></script>
+  <script defer src="lib/pmtiles.js"></script>
+  <script defer src="lib/basemaps.js"></script>
+  <!-- `defer` : les scripts ne bloquent plus l'affichage de la page, et
+       s'exécutent dans l'ordre du document une fois celui-ci lu.
+       Ordre imposé par les dépendances : outils.js d'abord, app.js expose
        Carte, reseau.js les données, itineraires.js le calcul, horaires.js les
        horaires d'ouverture ; transports.js amorce l'ensemble. -->
-  <script src="outils.js"></script>
-  <script src="app.js"></script>
-  <script src="reseau.js"></script>
-  <script src="itineraires.js"></script>
-  <script src="horaires.js"></script>
-  <script src="musees.js"></script>
-  <script src="commerces.js"></script>
-  <script src="poi.js"></script>
-  <script src="temps-reel.js"></script>
-  <script src="apropos.js"></script>
-  <script src="transports.js"></script>
-  <script src="pwa.js"></script>
+  <script defer src="outils.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="reseau.js"></script>
+  <script defer src="itineraires.js"></script>
+  <script defer src="horaires.js"></script>
+  <script defer src="musees.js"></script>
+  <script defer src="commerces.js"></script>
+  <script defer src="poi.js"></script>
+  <script defer src="temps-reel.js"></script>
+  <script defer src="apropos.js"></script>
+  <script defer src="transports.js"></script>
+  <script defer src="pwa.js"></script>
 </body>
 </html>

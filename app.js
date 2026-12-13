@@ -190,7 +190,8 @@ var Carte = (function () {
   btnReseau.setAttribute("aria-pressed", "true");
   var btn3D = Outils.bouton("3D", "bouton-carte");
   btn3D.id = "btn-3d";
-  btn3D.setAttribute("aria-label", "Vue en relief des bâtiments");
+  // le nom commence par le texte visible (« 3D »), pour la commande vocale
+  btn3D.setAttribute("aria-label", "3D : vue en relief des bâtiments");
   btn3D.setAttribute("aria-pressed", "false");
   carte.addControl(groupeBoutons([btnReseau, btn3D]), "top-right");
 

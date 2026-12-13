@@ -203,10 +203,14 @@ var Commerces = (function () {
     });
     Carte.surStyle(ajouterCouches);
 
-    charger().then(function () {
-      ajouterCouches();
-    }).catch(function (e) {
-      console.warn("Commerces indisponibles :", e.message);
+    // 340 Ko qui ne servent qu'aux marqueurs de pharmacies et d'épiceries
+    // bio, puis au premier clic sur un commerce : chargés au repos, après la
+    // carte et le réseau, pour ne pas ralentir le premier affichage.
+    var differer = window.requestIdleCallback || function (f) { setTimeout(f, 1500); };
+    differer(function () {
+      charger().then(ajouterCouches).catch(function (e) {
+        console.warn("Commerces indisponibles :", e.message);
+      });
     });
 
     carte.on("click", "pois", function (ev) {

@@ -182,7 +182,7 @@ for (const theme of THEMES) {
 
 test('U8 — les boutons à symbole ont un nom lisible ; contrôles de carte en français', async () => {
   const { ctx, page } = await ouvrir();
-  for (const nom of ['Plus : tarifs, carte hors ligne, thème, à propos', 'Afficher ou masquer le réseau de transport sur la carte', 'Vue en relief des bâtiments', 'Zoomer', 'Dézoomer', 'Afficher ma position']) {
+  for (const nom of ['Plus : tarifs, carte hors ligne, thème, à propos', 'Afficher ou masquer le réseau de transport sur la carte', '3D : vue en relief des bâtiments', 'Zoomer', 'Dézoomer', 'Afficher ma position']) {
     assert.equal(await page.getByRole('button', { name: nom, exact: true }).count(), 1, nom);
   }
   await page.locator('#chip-itineraire').click();
