@@ -1,5 +1,5 @@
 {
-  "build": "2026-07-28-2",
+  "build": "2026-12-13-1",
   "fichiers": [
     "index.html",
     "style.css",
@@ -802,6 +802,7 @@
     "assets/sprites/v4/light.png",
     "assets/sprites/v4/light@2x.json",
     "assets/sprites/v4/light@2x.png",
+    "icons/apercu-1200x630.png",
     "icons/icon-192.png",
     "icons/icon-512.png",
     "icons/icon-maskable-512.png",

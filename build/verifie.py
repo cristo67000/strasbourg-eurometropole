@@ -26,6 +26,10 @@ DATA = RACINE / "data"
 CACHE = Path(__file__).resolve().parent / "cache"
 BBOX = (48.40, 7.50, 48.70, 7.92)  # sud, ouest, nord, est — emprise des tuiles
 
+# la console Windows (cp1252) rend les accents illisibles sans cela
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 anomalies = []
 avertissements = []
 
@@ -275,12 +279,54 @@ def main():
     if jours_vides:
         erreur(f"{len(jours_vides)} jour(s) sans aucune desserte : {jours_vides[:5]}")
 
-    derniere_fin = max(s["fin"] for s in services)
-    print(f"  horaires connus jusqu'au {derniere_fin}")
-    reste = (dt.date(int(derniere_fin[:4]), int(derniere_fin[4:6]), int(derniere_fin[6:]))
-             - aujourdhui).days
-    if reste < 21:
-        alerte(f"le GTFS n'est valide que {reste} jours encore — régénérer les données")
+    print("== Période couverte ==")
+    validite = reseau.get("validite") or {}
+    for agence in sorted(par_agence):
+        v = validite.get(agence)
+        if not v:
+            erreur(f"{agence} : période de validité absente de reseau.json")
+            continue
+        fin = dt.date(int(v["fin"][:4]), int(v["fin"][4:6]), int(v["fin"][6:]))
+        debut = dt.date(int(v["debut"][:4]), int(v["debut"][4:6]), int(v["debut"][6:]))
+        reste = (fin - aujourdhui).days
+        print(f"  {agence:5} : du {debut} au {fin}, publié le {v.get('publie')} "
+              f"({reste} jours restants)")
+        if reste < 0:
+            erreur(f"{agence} : horaires périmés depuis le {fin}")
+        elif reste < 21:
+            alerte(f"{agence} : horaires valides {reste} jours encore — régénérer")
+        if debut > aujourdhui:
+            alerte(f"{agence} : les horaires ne commencent que le {debut}")
+        # un jour sans aucune course d'une agence, dans sa période de validité,
+        # est presque toujours un trou de la source (service de remplacement
+        # non encore publié) : c'est ce qui a vidé les trams en décembre 2026
+        trous = []
+        for delta in range(min(30, max(0, reste + 1))):
+            jour = aujourdhui + dt.timedelta(days=delta)
+            actifs = {i for i, s in enumerate(services) if service_actif(s, jour)}
+            if not any(svc in actifs for m in motifs
+                       if lignes[m["ligne"]].get("agence") == agence
+                       for svc, _b, _p in m["courses"]):
+                trous.append(str(jour))
+        if trous:
+            erreur(f"{agence} : aucune course {len(trous)} jour(s) sur 30 : {trous[:5]}")
+
+    print("== Lignes de tram, jour par jour (30 jours) ==")
+    trams = [i for i, l in enumerate(lignes)
+             if l.get("agence") == "CTS" and l["type"] == 0]
+    absents = collections.defaultdict(list)
+    for delta in range(30):
+        jour = aujourdhui + dt.timedelta(days=delta)
+        actifs = {i for i, s in enumerate(services) if service_actif(s, jour)}
+        vus = {m["ligne"] for m in motifs for svc, _b, _p in m["courses"] if svc in actifs}
+        for i in trams:
+            if i not in vus:
+                absents[lignes[i]["nom"]].append(str(jour))
+    if absents:
+        for nom, jours in sorted(absents.items()):
+            erreur(f"tram {nom} sans aucune course {len(jours)} jour(s) : {jours[:4]}")
+    else:
+        print("  les 6 lignes circulent chaque jour")
 
     print("== Tarifs ==")
     tarifs = charger("cts-tarifs.json")

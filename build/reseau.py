@@ -7,7 +7,10 @@ Produit dans data/ :
                   et correspondances à pied
   cts-tarifs.json grille tarifaire CTS (GTFS-Fares v2)
 
-Usage : python build/reseau.py [--sans-ter]
+Usage : python build/reseau.py [--sans-ter] [--rafraichir]
+
+--rafraichir retélécharge les deux GTFS au lieu de reprendre ceux du cache :
+à utiliser pour toute vraie régénération (le cache sert au développement).
 
 Modèle de données. Plutôt que la liste brute des connexions (891 641 pour la
 seule CTS), on stocke les « motifs de desserte » — une ligne, une destination,
@@ -29,6 +32,7 @@ séparément par build/traces.py depuis les relations OpenStreetMap.
 import argparse
 import csv
 import datetime as dt
+import email.utils
 import io
 import json
 import math
@@ -40,6 +44,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import codec
+import version
 
 RACINE = Path(__file__).resolve().parent.parent
 DATA = RACINE / "data"
@@ -90,17 +95,40 @@ def lire_csv(zf, nom):
             yield ligne
 
 
-def telecharger(url, nom):
+def telecharger(url, nom, rafraichir=False):
+    """Télécharge (ou reprend du cache) et renvoie (chemin, date de publication).
+
+    La date de publication est l'en-tête Last-Modified du serveur, gardée à
+    côté du fichier : c'est elle que l'application affiche à l'utilisateur.
+    """
     CACHE.mkdir(exist_ok=True)
     cible = CACHE / nom
-    if cible.exists():
-        print(f"  en cache : {cible.name}")
-        return cible
-    print(f"  téléchargement de {url}")
-    with urllib.request.urlopen(url, timeout=600) as r, open(cible, "wb") as f:
-        f.write(r.read())
-    print(f"  {cible.name} : {cible.stat().st_size / 1e6:.1f} Mo")
-    return cible
+    meta = CACHE / (nom + ".meta.json")
+    if cible.exists() and not rafraichir:
+        print(f"  en cache : {cible.name} (--rafraichir pour retélécharger)")
+    else:
+        print(f"  téléchargement de {url}")
+        requete = urllib.request.Request(
+            url, headers={"User-Agent": "strasbourg-eurometropole-build/1.0"})
+        with urllib.request.urlopen(requete, timeout=600) as r:
+            contenu = r.read()
+            modifie = r.headers.get("Last-Modified")
+        cible.write_bytes(contenu)
+        publie = None
+        if modifie:
+            publie = email.utils.parsedate_to_datetime(modifie).date().isoformat()
+        meta.write_text(json.dumps({
+            "url": url, "publie": publie,
+            "telecharge": dt.date.today().isoformat(),
+        }), encoding="utf-8")
+        print(f"  {cible.name} : {cible.stat().st_size / 1e6:.1f} Mo, publié le {publie}")
+    publie = None
+    if meta.exists():
+        publie = json.loads(meta.read_text(encoding="utf-8")).get("publie")
+    if not publie:
+        # fichier mis en cache avant que la date ne soit relevée
+        publie = dt.date.fromtimestamp(cible.stat().st_mtime).isoformat()
+    return cible, publie
 
 
 def dans_zone(lat, lon):
@@ -151,6 +179,51 @@ def lire_services(zf, prefixe):
     return services
 
 
+def jours_actifs(service):
+    """Ensemble des dates AAAAMMJJ où le service circule réellement."""
+    jours = set(service["plus"])
+    if service["jours"] and service["debut"] <= service["fin"]:
+        d = dt.date(int(service["debut"][:4]), int(service["debut"][4:6]),
+                    int(service["debut"][6:]))
+        fin = dt.date(int(service["fin"][:4]), int(service["fin"][4:6]),
+                      int(service["fin"][6:]))
+        while d <= fin:
+            if service["jours"] & (1 << d.weekday()):
+                jours.add(d.strftime("%Y%m%d"))
+            d += dt.timedelta(days=1)
+    return jours - set(service["sauf"])
+
+
+def validite(r):
+    """Premier et dernier jour où au moins une course retenue circule.
+
+    Calculé sur les jours réellement desservis et non sur les bornes des
+    calendriers : c'est ce que l'application annonce à l'utilisateur
+    (« horaires valables du … au … »), et ce sur quoi elle l'avertit.
+    """
+    references = {c[0] for courses in r["motifs"].values() for c in courses}
+    jours = set()
+    for sid in references:
+        jours |= jours_actifs(r["services"][sid])
+    if not jours:
+        raise SystemExit(f"{r['agence']} : aucune course ne circule aucun jour")
+    return {"debut": min(jours), "fin": max(jours)}
+
+
+def verifier_non_vide(r):
+    """Un réseau sans station ou sans course n'est jamais écrit.
+
+    Le fichier CTS du 11/12/2026 a ajouté deux colonnes à stops.txt ; le script
+    s'est alors trompé de branche, n'a gardé aucune station et s'est terminé
+    sans erreur. Seul verifie.py le voyait, après coup.
+    """
+    if not r["stations"] or not r["motifs"]:
+        raise SystemExit(
+            f"{r['agence']} : {len(r['stations'])} station(s), "
+            f"{len(r['motifs'])} motif(s) — structure du GTFS non reconnue, "
+            "rien n'est écrit")
+
+
 def encoder_dates(dates, origine):
     """Dates AAAAMMJJ -> écarts en jours depuis `origine`, en varint.
 
@@ -189,11 +262,13 @@ def lire_gtfs(zf, prefixe, agence, filtrer_zone, couleur_defaut):
     for r in brut:
         noms_globaux[r["stop_id"]] = r["stop_name"].strip()
 
-    if brut and "location_type" in brut[0]:
+    # La branche se choisit sur le contenu : le fichier CTS porte la colonne
+    # location_type depuis décembre 2026, mais toujours à 0 (aucune gare).
+    if any(r.get("location_type") == "1" for r in brut):
         # flux structuré en StopArea / StopPoint (SNCF)
         zones = {}
         for r in brut:
-            if r["location_type"] == "1":
+            if r.get("location_type") == "1":
                 try:
                     lat, lon = float(r["stop_lat"]), float(r["stop_lon"])
                 except ValueError:
@@ -203,7 +278,7 @@ def lire_gtfs(zf, prefixe, agence, filtrer_zone, couleur_defaut):
                 zones[r["stop_id"]] = {"nom": r["stop_name"].strip(),
                                        "lat": lat, "lon": lon, "refs": [r["stop_id"]]}
         for r in brut:
-            if r["location_type"] != "1":
+            if r.get("location_type") != "1":
                 p = r.get("parent_station") or ""
                 if p in zones:
                     arrets[r["stop_id"]] = prefixe + p
@@ -548,29 +623,79 @@ def ecrire(nom, contenu):
     print(f"  {nom} : {chemin.stat().st_size / 1e6:.2f} Mo")
 
 
+def comparer_au_precedent(reseau, tarifs):
+    """Signale ce qui a changé depuis la régénération précédente.
+
+    Une ligne qui disparaît ou un tarif qui change est peut-être voulu par
+    l'exploitant, peut-être une anomalie de la source : dans les deux cas on
+    l'affiche, on ne le masque pas.
+    """
+    ancien_reseau = DATA / "reseau.json"
+    if ancien_reseau.exists():
+        avant = json.loads(ancien_reseau.read_text(encoding="utf-8"))
+        for agence in sorted({l["agence"] for l in reseau["lignes"]}):
+            a = {l["nom"] for l in avant["lignes"] if l.get("agence") == agence}
+            b = {l["nom"] for l in reseau["lignes"] if l["agence"] == agence}
+            if b - a:
+                print(f"  {agence} : lignes nouvelles : {sorted(b - a)}")
+            if a - b:
+                print(f"  {agence} : lignes disparues : {sorted(a - b)}")
+        print(f"  stations : {len(avant['stations'])} -> {len(reseau['stations'])}")
+    ancien_tarifs = DATA / "cts-tarifs.json"
+    if ancien_tarifs.exists():
+        avant = json.loads(ancien_tarifs.read_text(encoding="utf-8"))
+        cle = lambda p: (p["nom"], p.get("categorie", ""), p["prix"])  # noqa: E731
+        a = {cle(p) for p in avant["produits"]}
+        b = {cle(p) for p in tarifs["produits"]}
+        for nom, cat, prix in sorted(b - a):
+            print(f"  tarif nouveau ou modifié : {nom} {cat} {prix:.2f} EUR")
+        for nom, cat, prix in sorted(a - b):
+            print(f"  tarif disparu ou modifié : {nom} {cat} {prix:.2f} EUR")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sans-ter", action="store_true",
                     help="ne pas intégrer le réseau ferroviaire")
+    ap.add_argument("--rafraichir", action="store_true",
+                    help="retélécharger les GTFS au lieu de reprendre le cache")
     args = ap.parse_args()
 
     print("Réseau CTS :")
-    zf_cts = zipfile.ZipFile(telecharger(URL_CTS, "google_transit.zip"))
+    chemin_cts, publie_cts = telecharger(URL_CTS, "google_transit.zip", args.rafraichir)
+    zf_cts = zipfile.ZipFile(chemin_cts)
     cts = lire_gtfs(zf_cts, "c:", "CTS", filtrer_zone=False, couleur_defaut="666666")
     print(f"  {len(cts['stations'])} stations, {len(cts['motifs'])} motifs")
+    verifier_non_vide(cts)
+    cts["publie"] = publie_cts
 
     reseaux = [cts]
     if not args.sans_ter:
         print("Réseau ferroviaire (SNCF) :")
-        zf_ter = zipfile.ZipFile(telecharger(URL_SNCF, "sncf_gtfs.zip"))
-        ter = lire_gtfs(zf_ter, "s:", "SNCF", filtrer_zone=True,
+        chemin_ter, publie_ter = telecharger(URL_SNCF, "sncf_gtfs.zip", args.rafraichir)
+        ter = lire_gtfs(zipfile.ZipFile(chemin_ter), "s:", "SNCF", filtrer_zone=True,
                         couleur_defaut="4A5A6A")
         print(f"  {len(ter['stations'])} gares, {len(ter['motifs'])} motifs")
+        verifier_non_vide(ter)
+        ter["publie"] = publie_ter
         reseaux.append(ter)
 
     reseau, cours = assembler(reseaux)
+
+    # période réellement couverte par chaque réseau, lue par l'application
+    reseau["validite"] = {}
+    for r in reseaux:
+        v = validite(r)
+        v["publie"] = r["publie"]
+        reseau["validite"][r["agence"]] = v
+        print(f"  {r['agence']} : horaires du {v['debut']} au {v['fin']}, "
+              f"publiés le {v['publie']}")
+
     tarifs = lire_tarifs(zf_cts)
     print(f"{len(tarifs['produits'])} tarifs CTS")
+
+    print("Écarts avec la régénération précédente :")
+    comparer_au_precedent(reseau, tarifs)
 
     DATA.mkdir(exist_ok=True)
     print("Écriture :")
@@ -578,11 +703,41 @@ def main():
     ecrire("courses.json", cours)
     ecrire("cts-tarifs.json", tarifs)
 
-    for ancien in ("cts-reseau.json", "cts-courses.json", "cts-horaires.json"):
-        chemin = DATA / ancien
-        if chemin.exists():
-            chemin.unlink()
-            print(f"  {ancien} supprimé (remplacé)")
+    par_agence = Counter(l["agence"] for l in reseau["lignes"])
+    val = reseau["validite"]
+    section = {
+        "cts": {
+            "source": URL_CTS,
+            "licence": "Licence Ouverte v2.0",
+            "gtfs_publie": val["CTS"]["publie"],
+            "valide_du": val["CTS"]["debut"],
+            "valide_jusquau": val["CTS"]["fin"],
+            "lignes": par_agence["CTS"],
+            "tram": sum(1 for l in reseau["lignes"]
+                        if l["agence"] == "CTS" and l["type"] == 0),
+        },
+        "stations": len(reseau["stations"]),
+        "calendriers": len(cours["services"]),
+        "motifs": len(cours["motifs"]),
+        "courses": sum(len(codec.decoder_suite(c[1]))
+                       for m in cours["motifs"] for c in m["c"]),
+        "correspondances_a_pied": len(cours["correspondances"]),
+        "tarifs_cts": len(tarifs["produits"]),
+    }
+    if "SNCF" in val:
+        section["sncf"] = {
+            "source": URL_SNCF,
+            "licence": "ODbL",
+            "gtfs_publie": val["SNCF"]["publie"],
+            "valide_du": val["SNCF"]["debut"],
+            "valide_jusquau": val["SNCF"]["fin"],
+            "lignes": par_agence["SNCF"],
+            "gares_dans_l_emprise": sum(1 for s in reseau["stations"] if s[5] == "SNCF"),
+            "remarque": "flux national filtré à l'emprise des tuiles ; les gares "
+                        "hors emprise restent citées comme destinations ; la SNCF "
+                        "ne garantit le périmètre de ce flux que pour TGV et Intercités",
+        }
+    version.maj("reseau", section, conserver=("traces",))
     return 0
 
 

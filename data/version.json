@@ -1,9 +1,14 @@
 {
-  "build": "2026-07-28-2",
+  "build": "2026-12-13-1",
   "tuiles": {
     "source": "https://build.protomaps.com/20260724.pmtiles",
     "donnees_osm": "2026-07-24",
-    "bbox": [7.50, 48.40, 7.92, 48.70],
+    "bbox": [
+      7.5,
+      48.4,
+      7.92,
+      48.7
+    ],
     "zoom_max": 15
   },
   "rues": {
@@ -15,23 +20,29 @@
   "reseau": {
     "cts": {
       "source": "https://opendata.cts-strasbourg.eu/google_transit.zip",
-      "gtfs_publie": "2026-07-21",
-      "valide_jusquau": "2027-01-17",
-      "lignes": 48,
+      "licence": "Licence Ouverte v2.0",
+      "gtfs_publie": "2026-12-11",
+      "valide_du": "20261211",
+      "valide_jusquau": "20270609",
+      "lignes": 47,
       "tram": 6
     },
+    "stations": 601,
+    "calendriers": 1070,
+    "motifs": 452,
+    "courses": 57575,
+    "correspondances_a_pied": 619,
+    "tarifs_cts": 31,
     "sncf": {
       "source": "https://eu.ftp.opendatasoft.com/sncf/plandata/Export_OpenData_SNCF_GTFS_NewTripId.zip",
-      "gtfs_publie": "2026-07-24",
+      "licence": "ODbL",
+      "gtfs_publie": "2026-12-12",
+      "valide_du": "20261212",
+      "valide_jusquau": "20270531",
+      "lignes": 37,
       "gares_dans_l_emprise": 30,
-      "remarque": "flux national filtré à l'emprise des tuiles ; les gares hors emprise restent citées comme destinations"
+      "remarque": "flux national filtré à l'emprise des tuiles ; les gares hors emprise restent citées comme destinations ; la SNCF ne garantit le périmètre de ce flux que pour TGV et Intercités"
     },
-    "stations": 599,
-    "calendriers": 918,
-    "motifs": 422,
-    "courses": 49378,
-    "correspondances_a_pied": 618,
-    "tarifs_cts": 30,
     "traces": {
       "source": "relations OpenStreetMap (operator=Compagnie des Transports Strasbourgeois)",
       "date": "2026-07-25",
