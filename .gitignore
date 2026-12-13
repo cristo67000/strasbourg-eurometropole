@@ -1,3 +1,5 @@
 build/pmtiles.exe
 build/cache/
 build/__pycache__/
+tests/node_modules/
+tests/captures/

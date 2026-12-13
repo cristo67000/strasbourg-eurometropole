@@ -215,6 +215,71 @@ var Reseau = (function () {
     return out;
   }
 
+  // ---------- prochains passages (fiche arrêt) ----------
+
+  function formaterHeure(minutes) {
+    var m = ((minutes % 1440) + 1440) % 1440;
+    var h = Math.floor(m / 60), mn = m % 60;
+    return (h < 10 ? "0" : "") + h + ":" + (mn < 10 ? "0" : "") + mn;
+  }
+
+  /* Passages à venir dans les `fenetre` prochaines minutes, regroupés par
+     (ligne, destination). Les courses de la nuit précédente, codées au-delà
+     de 24 h dans le GTFS, sont reprises avec leur horaire ramené à aujourd'hui. */
+  function prochainsPassages(idxStation, maintenant, fenetre) {
+    var minuteCourante = minuteDuJour(maintenant);
+    var hier = new Date(maintenant.getTime() - 86400000);
+    var groupes = {};
+
+    function ajouter(ligne, dest, reste, heure) {
+      var cle = ligne + "|" + dest;
+      if (!groupes[cle]) groupes[cle] = { ligne: ligne, dest: dest, passages: [] };
+      groupes[cle].passages.push({ dans: reste, heure: heure });
+    }
+
+    departsStation(idxStation, maintenant).forEach(function (d) {
+      var reste = d.minute - minuteCourante;
+      if (reste >= 0 && reste <= fenetre) ajouter(d.ligne, d.dest, reste, d.minute);
+    });
+    departsStation(idxStation, hier).forEach(function (d) {
+      if (d.minute < 1440) return;
+      var reste = d.minute - 1440 - minuteCourante;
+      if (reste >= 0 && reste <= fenetre) ajouter(d.ligne, d.dest, reste, d.minute - 1440);
+    });
+
+    var liste = Object.keys(groupes).map(function (c) { return groupes[c]; });
+    liste.forEach(function (g) {
+      g.passages.sort(function (a, b) { return a.dans - b.dans; });
+      g.passages = g.passages.slice(0, 4);
+    });
+    liste.sort(function (a, b) { return a.passages[0].dans - b.passages[0].dans; });
+    return liste;
+  }
+
+  /* Repli quand plus rien ne circule aujourd'hui : premier passage de chaque
+     destination lors du prochain jour desservi (recherche sur une semaine). */
+  function premiersPassages(idxStation, depuis) {
+    for (var delta = 1; delta <= 7; delta++) {
+      var jour = new Date(depuis.getTime() + delta * 86400000);
+      var departs = departsStation(idxStation, jour);
+      if (!departs.length) continue;
+      var groupes = {};
+      departs.forEach(function (d) {
+        var cle = d.ligne + "|" + d.dest;
+        if (!groupes[cle]) {
+          groupes[cle] = {
+            ligne: d.ligne, dest: d.dest,
+            passages: [{ dans: null, heure: d.minute }]
+          };
+        }
+      });
+      var liste = Object.keys(groupes).map(function (c) { return groupes[c]; });
+      liste.sort(function (a, b) { return a.passages[0].heure - b.passages[0].heure; });
+      return { jour: jour, liste: liste };
+    }
+    return null;
+  }
+
   // ---------- connexions pour le calcul d'itinéraires ----------
 
   /* Construit les connexions (tronçons entre deux arrêts consécutifs) sur une
@@ -328,6 +393,9 @@ var Reseau = (function () {
     nbCourses: function () { return courses.nbCourses; },
     serviceActif: serviceActif,
     departsStation: departsStation,
+    prochainsPassages: prochainsPassages,
+    premiersPassages: premiersPassages,
+    formaterHeure: formaterHeure,
     connexions: connexions,
     stationsProches: stationsProches,
     minutesDeMarche: minutesDeMarche,

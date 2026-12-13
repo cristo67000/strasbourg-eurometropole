@@ -3,7 +3,10 @@
 
 Indispensable pour tester PMTiles en local : le http.server standard de
 Python ignore l'en-tête Range, or pmtiles.js lit le fichier par plages.
-Usage : python build/serveur.py [port]
+Usage : python build/serveur.py [port] [dossier]
+
+Le dossier servi est par défaut la racine du dépôt ; les tests en passent un
+autre pour travailler sur une copie.
 """
 import os
 import re
@@ -65,6 +68,9 @@ class RangeHandler(SimpleHTTPRequestHandler):
             sortie.write(bloc)
             restant -= len(bloc)
 
+    def log_message(self, *args):
+        pass  # une ligne par requête noie la console (814 fichiers précachés)
+
     def end_headers(self):
         if self.range is None:
             self.send_header("Accept-Ranges", "bytes")
@@ -73,9 +79,10 @@ class RangeHandler(SimpleHTTPRequestHandler):
 
 
 def main():
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8017
-    handler = partial(RangeHandler, directory=RACINE)
-    print(f"Serveur sur http://localhost:{port} (racine : {RACINE})")
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8135
+    racine = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else RACINE
+    handler = partial(RangeHandler, directory=racine)
+    print(f"Serveur sur http://localhost:{port} (racine : {racine})", flush=True)
     ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()
 
 

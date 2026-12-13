@@ -21,11 +21,7 @@ var Itineraires = (function () {
   var connexionsCache = null;                   // {cle, data}
 
   // ---------- utilitaires d'affichage ----------
-  function formaterHeure(minutes) {
-    var m = ((minutes % 1440) + 1440) % 1440;
-    var h = Math.floor(m / 60), mn = m % 60;
-    return (h < 10 ? "0" : "") + h + ":" + (mn < 10 ? "0" : "") + mn;
-  }
+  var formaterHeure = Reseau.formaterHeure;
 
   function formaterDuree(minutes) {
     if (minutes < 60) return minutes + " min";

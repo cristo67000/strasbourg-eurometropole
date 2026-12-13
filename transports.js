@@ -11,70 +11,9 @@ var Transports = (function () {
 
   var JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
 
-  function formaterHeure(minutes) {
-    var m = ((minutes % 1440) + 1440) % 1440;
-    var h = Math.floor(m / 60), mn = m % 60;
-    return (h < 10 ? "0" : "") + h + ":" + (mn < 10 ? "0" : "") + mn;
-  }
-
-  // ---------- prochains passages ----------
-
-  /* Passages à venir dans les `fenetre` prochaines minutes, regroupés par
-     (ligne, destination). Les courses de la nuit précédente, codées au-delà
-     de 24 h dans le GTFS, sont reprises avec leur horaire ramené à aujourd'hui. */
-  function prochainsPassages(idxStation, maintenant, fenetre) {
-    var minuteCourante = Reseau.minuteDuJour(maintenant);
-    var hier = new Date(maintenant.getTime() - 86400000);
-    var groupes = {};
-
-    function ajouter(ligne, dest, reste, heure) {
-      var cle = ligne + "|" + dest;
-      if (!groupes[cle]) groupes[cle] = { ligne: ligne, dest: dest, passages: [] };
-      groupes[cle].passages.push({ dans: reste, heure: heure });
-    }
-
-    Reseau.departsStation(idxStation, maintenant).forEach(function (d) {
-      var reste = d.minute - minuteCourante;
-      if (reste >= 0 && reste <= fenetre) ajouter(d.ligne, d.dest, reste, d.minute);
-    });
-    Reseau.departsStation(idxStation, hier).forEach(function (d) {
-      if (d.minute < 1440) return;
-      var reste = d.minute - 1440 - minuteCourante;
-      if (reste >= 0 && reste <= fenetre) ajouter(d.ligne, d.dest, reste, d.minute - 1440);
-    });
-
-    var liste = Object.keys(groupes).map(function (c) { return groupes[c]; });
-    liste.forEach(function (g) {
-      g.passages.sort(function (a, b) { return a.dans - b.dans; });
-      g.passages = g.passages.slice(0, 4);
-    });
-    liste.sort(function (a, b) { return a.passages[0].dans - b.passages[0].dans; });
-    return liste;
-  }
-
-  /* Repli quand plus rien ne circule aujourd'hui : premier passage de chaque
-     destination lors du prochain jour desservi (recherche sur une semaine). */
-  function premiersPassages(idxStation, depuis) {
-    for (var delta = 1; delta <= 7; delta++) {
-      var jour = new Date(depuis.getTime() + delta * 86400000);
-      var departs = Reseau.departsStation(idxStation, jour);
-      if (!departs.length) continue;
-      var groupes = {};
-      departs.forEach(function (d) {
-        var cle = d.ligne + "|" + d.dest;
-        if (!groupes[cle]) {
-          groupes[cle] = {
-            ligne: d.ligne, dest: d.dest,
-            passages: [{ dans: null, heure: d.minute }]
-          };
-        }
-      });
-      var liste = Object.keys(groupes).map(function (c) { return groupes[c]; });
-      liste.sort(function (a, b) { return a.passages[0].heure - b.passages[0].heure; });
-      return { jour: jour, liste: liste };
-    }
-    return null;
-  }
+  var formaterHeure = Reseau.formaterHeure;
+  var prochainsPassages = Reseau.prochainsPassages;
+  var premiersPassages = Reseau.premiersPassages;
 
   // ---------- couches cartographiques ----------
   // « mixte » : arrêt desservi à la fois par une ligne de tram (GTFS type 0)
@@ -866,12 +805,7 @@ var Transports = (function () {
     badgeLigne: badgeLigne,
     formaterHeure: formaterHeure,
     dessinerTrajet: dessinerTrajet,
-    effacerTrajet: effacerTrajet,
-    // exposés pour les contrôles manuels
-    prochainsPassages: function (i, d, f) {
-      return prochainsPassages(i, d, f === undefined ? 180 : f);
-    },
-    premiersPassages: premiersPassages
+    effacerTrajet: effacerTrajet
   };
 })();
 

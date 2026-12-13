@@ -1,0 +1,69 @@
+/* Calendriers GTFS, départs, prochains passages et décodage. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { contexte, plat, reseauEssai, encoderSuite, encoderEntier, RACINE } from './charger.mjs';
+
+const ctx = contexte(['reseau.js'], reseauEssai());
+const R = ctx.Reseau;
+await R.charger();
+const le = (j, h = 12, mn = 0) => new Date(2027, 0, j, h, mn);   // janvier 2027
+
+test('service par jours de semaine, avec exceptions ajoutée et retirée', () => {
+  assert.equal(R.serviceActif(0, le(4)), true, 'lundi dans la plage');
+  assert.equal(R.serviceActif(0, le(10)), false, 'dimanche');
+  assert.equal(R.serviceActif(0, le(9)), true, 'samedi ajouté par exception');
+  assert.equal(R.serviceActif(0, le(13)), false, 'mercredi retiré par exception');
+  assert.equal(R.serviceActif(0, new Date(2027, 1, 1)), false, 'après la fin de validité');
+  assert.equal(R.serviceActif(0, new Date(2027, 0, 1)), false, 'avant le début');
+});
+
+test('service défini par dates seules (façon SNCF)', () => {
+  assert.equal(R.serviceActif(1, le(4)), true);
+  assert.equal(R.serviceActif(1, le(10)), true);
+  assert.equal(R.serviceActif(1, le(11)), false);
+});
+
+test('départs d\'une station, terminus exclu', () => {
+  assert.deepEqual(plat(R.departsStation(0, le(4)).map((d) => d.minute)), [480, 500, 1530]);
+  assert.deepEqual(plat(R.departsStation(1, le(4)).map((d) => d.minute)), [485, 505, 1535]);
+  assert.deepEqual(plat(R.departsStation(2, le(4))), [], 'Charlie est le terminus');
+});
+
+test('prochains passages : la course de 25:30 de la veille passe à 01:30', () => {
+  const mardi1h = R.prochainsPassages(0, le(5, 1, 0), 180);
+  assert.equal(mardi1h.length, 1);
+  assert.deepEqual(plat(mardi1h[0].passages[0]), { dans: 30, heure: 90 });
+  // lundi 4 à 1 h : la veille (dimanche) ne circule pas, premier départ à 08:00
+  assert.equal(R.prochainsPassages(0, le(4, 1, 0), 180).length, 0);
+  assert.equal(R.prochainsPassages(0, le(4, 1, 0), Infinity)[0].passages[0].heure, 480);
+});
+
+test('premiers passages du prochain jour desservi', () => {
+  const suite = R.premiersPassages(0, le(9, 23, 0));   // samedi soir : dimanche vide, lundi desservi
+  assert.equal(suite.jour.getDate(), 11);
+  assert.equal(suite.liste[0].passages[0].heure, 480);
+  assert.equal(R.premiersPassages(0, new Date(2027, 1, 5)), null, 'après expiration : rien');
+});
+
+test('formaterHeure ramène les heures au-delà de 24 h', () => {
+  assert.equal(R.formaterHeure(1530), '01:30');
+  assert.equal(R.formaterHeure(485), '08:05');
+});
+
+test('codec : ce que Python encode, le JavaScript le décode', () => {
+  const valeurs = [0, 3, 31, 32, 480, 1530, 70000];
+  const py = execFileSync('python', ['-c',
+    'import sys, json; sys.path.insert(0, sys.argv[1]); import codec; v = json.loads(sys.argv[2]);' +
+    'print(json.dumps([codec.encoder_suite(v), "".join(codec.encoder_entier(x) for x in v)]))',
+    path.join(RACINE, 'build'), JSON.stringify(valeurs)], { encoding: 'utf8' });
+  const [suite, entiers] = JSON.parse(py);
+  assert.equal(suite, encoderSuite(valeurs));
+  assert.equal(entiers, valeurs.map(encoderEntier).join(''));
+  // le décodeur de reseau.js est privé : on le vérifie à travers un motif chargé
+  const fichiers = reseauEssai();
+  fichiers['data/courses.json'].motifs[0].c[0][1] = suite.slice(0, 0) + encoderSuite([480, 500, 1530]);
+  assert.deepEqual(plat(R.motifs()[0].courses[0].bases), [480, 500, 1530]);
+  assert.deepEqual(plat(R.motifs()[0].stations), [0, 1, 2]);
+});

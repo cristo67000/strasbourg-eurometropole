@@ -1,0 +1,31 @@
+# Tests
+
+Outils de développement : rien ici n'est chargé par l'application, et aucun
+build n'est nécessaire. `node_modules/` et `captures/` ne sont pas versionnés.
+
+| Quoi | Commande (depuis la racine du dépôt) | Dépendances |
+|---|---|---|
+| Logique JS (horaires d'ouverture, calendriers GTFS, itinéraires, codec) | `node --test "tests/unitaires/*.test.mjs"` | Node ≥ 20, rien d'autre |
+| Pipeline Python (`build/`) | `python -m unittest discover -s tests/python` | Python 3.11 |
+| Parcours dans le navigateur, hors-ligne, accessibilité | `node --test --test-concurrency=1 "tests/e2e/*.test.mjs"` | `cd tests && npm install && npx playwright install chromium` |
+
+Principes :
+
+- **Les scripts de l'appli sont testés tels quels.** `unitaires/charger.mjs`
+  les exécute dans un contexte isolé (`node:vm`) avec un `fetch` qui lit
+  `data/` sur le disque ou un petit réseau d'essai fabriqué par le test.
+- **Chaque bug corrigé a son test**, nommé d'après le constat de
+  `docs/audit-2026-12.md` (B3, S1, D3…). Un bug trouvé à la main commence par
+  un test qui échoue.
+- **Le hors-ligne est testé pour de vrai** : serveur coupé (pas une simple
+  option « hors ligne » du navigateur) et service worker arrêté par
+  `ServiceWorker.stopAllWorkers`, comme le fait le navigateur après quelques
+  dizaines de secondes d'inactivité. Ces tests travaillent sur une copie du
+  site, qu'ils modifient pour simuler une nouvelle version.
+- Les tests navigateur lancent eux-mêmes `build/serveur.py` (ports 8141 et
+  suivants) et Chromium en rendu logiciel (MapLibre a besoin de WebGL).
+
+Pièges rencontrés : `page.clock.install()` fige les minuteries de la page et
+bloque le chargement de la carte — utiliser `page.clock.setFixedTime()` ;
+les tableaux sortis du contexte isolé n'ont pas le même prototype que ceux du
+test — passer par `plat()` avant `deepEqual`.
