@@ -198,7 +198,16 @@ var TempsReel = (function () {
     }
 
     btnTester.addEventListener("click", function () {
-      definirBase(champ.value);
+      var saisie = champ.value.trim().replace(/\/+$/, "");
+      // La politique de sécurité de la page (CSP, index.html) n'autorise les
+      // appels que vers le site lui-même et vers *.workers.dev : toute autre
+      // adresse serait bloquée par le navigateur et paraîtrait « injoignable ».
+      if (saisie && !/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.workers\.dev$/i.test(saisie)) {
+        etat.textContent = "Adresse refusée : seule une adresse de la forme " +
+          "https://nom.compte.workers.dev est acceptée. Rien n'a été enregistré.";
+        return;
+      }
+      definirBase(saisie);
       rafraichirEtat();
     });
     btnDesactiver.addEventListener("click", function () {

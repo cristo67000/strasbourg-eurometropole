@@ -563,7 +563,7 @@ var Itineraires = (function () {
         champDepart.input.value = "Ma position";
       }, function (err) {
         btnPosition.disabled = false;
-        message("Position indisponible : " + err.message);
+        message("Position indisponible : " + Outils.messagePosition(err) + ".");
       }, { enableHighAccuracy: true, timeout: 10000 });
     });
 
@@ -617,10 +617,10 @@ var Itineraires = (function () {
         var diag = document.createElement("p");
         diag.className = "note";
         diag.textContent = res.diagnostic.connexions + " connexions scannées en " +
-          ms + " ms · horaires théoriques CTS.";
+          ms + " ms · horaires théoriques CTS et SNCF, sans tenir compte du trafic.";
         zoneResultats.appendChild(diag);
       }).catch(function (e) {
-        message("Horaires indisponibles : " + e.message);
+        message("Horaires indisponibles : " + Outils.messageErreur(e) + ".");
       });
     });
 

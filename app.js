@@ -14,10 +14,22 @@ var Carte = (function () {
   maplibregl.addProtocol("pmtiles", protocole.tile.bind(protocole));
 
   // ---------- Thème ----------
+  /* Le thème suit le réglage du système tant que l'utilisateur n'a pas
+     choisi lui-même avec le bouton. La première version enregistrait le thème
+     dès le premier chargement (clé « theme ») : le réglage du système n'était
+     donc suivi qu'une fois. La clé a changé pour que les appareils déjà
+     passés par là retrouvent le suivi du système. */
+  var CLE_THEME = "theme-choisi";
+  var systemeSombre = matchMedia("(prefers-color-scheme: dark)");
+
+  function themeChoisi() {
+    var memorise = null;
+    try { memorise = localStorage.getItem(CLE_THEME); } catch (e) { /* stockage refusé */ }
+    return memorise === "clair" || memorise === "sombre" ? memorise : null;
+  }
+
   function themeInitial() {
-    var memorise = localStorage.getItem("theme");
-    if (memorise === "clair" || memorise === "sombre") return memorise;
-    return matchMedia("(prefers-color-scheme: dark)").matches ? "sombre" : "clair";
+    return themeChoisi() || (systemeSombre.matches ? "sombre" : "clair");
   }
 
   var theme = themeInitial();
@@ -88,7 +100,6 @@ var Carte = (function () {
 
   function appliquerTheme() {
     document.body.classList.toggle("sombre", theme === "sombre");
-    localStorage.setItem("theme", theme);
   }
   appliquerTheme();
 
@@ -103,6 +114,32 @@ var Carte = (function () {
     maxBounds: LIMITES,
     attributionControl: { compact: true }
   });
+
+  /* Couches propres à l'appli (arrêts, musées, POI…). Un changement de thème
+     reconstruit le style et les supprime : chaque module confie donc ici sa
+     fonction d'ajout (idempotente), rejouée à chaque « styledata ».
+
+     L'écouteur est posé ICI, dans le même tour d'exécution que la création
+     de la carte, et non dans chaque module : les scripts n'étant pas
+     différés, un module qui arrive en retard (réseau lent, passage par le
+     service worker) ratait le premier « styledata » et ne posait jamais ses
+     couches — carte sans arrêts ni musées, sans aucun message. */
+  var stylePret = false;
+  var rejoueurs = [];
+
+  function rejouer(f) {
+    try { f(); } catch (e) { console.warn("Couches non posées :", e.message); }
+  }
+
+  carte.on("styledata", function () {
+    stylePret = true;
+    rejoueurs.forEach(rejouer);
+  });
+
+  function surStyle(f) {
+    rejoueurs.push(f);
+    if (stylePret) rejouer(f);
+  }
 
   carte.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
   carte.addControl(new maplibregl.GeolocateControl({
@@ -125,11 +162,27 @@ var Carte = (function () {
   var btnTheme = document.getElementById("btn-theme");
   var btn3D = document.getElementById("btn-3d");
 
-  btnTheme.addEventListener("click", function () {
-    theme = theme === "sombre" ? "clair" : "sombre";
+  function changerTheme(nouveau) {
+    if (nouveau === theme) return;
+    theme = nouveau;
     appliquerTheme();
     carte.setStyle(construireStyle(theme));
-  });
+  }
+
+  function basculerTheme() {
+    changerTheme(theme === "sombre" ? "clair" : "sombre");
+    try { localStorage.setItem(CLE_THEME, theme); } catch (e) { /* stockage refusé */ }
+  }
+
+  btnTheme.addEventListener("click", basculerTheme);
+
+  // le système change de thème (coucher du soleil, réglage) : on suit, sauf
+  // si l'utilisateur a choisi lui-même
+  var suivreSysteme = function () {
+    if (!themeChoisi()) changerTheme(systemeSombre.matches ? "sombre" : "clair");
+  };
+  if (systemeSombre.addEventListener) systemeSombre.addEventListener("change", suivreSysteme);
+  else if (systemeSombre.addListener) systemeSombre.addListener(suivreSysteme);
 
   btn3D.addEventListener("click", function () {
     en3D = !en3D;
@@ -307,6 +360,9 @@ var Carte = (function () {
   return {
     instance: function () { return carte; },
     themeSombre: function () { return theme === "sombre"; },
+    basculerTheme: basculerTheme,
+    surStyle: surStyle,
+    stylePret: function () { return stylePret; },
     ajouterEntreesRecherche: ajouterEntreesRecherche,
     chercher: chercher
   };

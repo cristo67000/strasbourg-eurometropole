@@ -11,7 +11,6 @@ var Musees = (function () {
   var donnees = null;
   var chargement = null;
   var carte = null;
-  var stylePret = false;
   var visible = true;
 
   var JOURS_OSM = { Mo: 0, Tu: 1, We: 2, Th: 3, Fr: 4, Sa: 5, Su: 6 };
@@ -407,7 +406,7 @@ var Musees = (function () {
   }
 
   function ajouterCouches() {
-    if (!carte || !donnees || !stylePret) return;
+    if (!carte || !donnees || !Carte.stylePret()) return;
     if (carte.getSource("musees")) return;
     var sombre = Carte.themeSombre();
     var vis = visible ? "visible" : "none";
@@ -446,17 +445,6 @@ var Musees = (function () {
       }
     });
 
-    ["musees-points", "musees-noms"].forEach(function (couche) {
-      carte.on("click", couche, function (ev) {
-        if (ev.features && ev.features.length) ouvrirFiche(ev.features[0].properties.idx);
-      });
-      carte.on("mouseenter", couche, function () {
-        carte.getCanvas().style.cursor = "pointer";
-      });
-      carte.on("mouseleave", couche, function () {
-        carte.getCanvas().style.cursor = "";
-      });
-    });
   }
 
   function basculerVisibilite(force) {
@@ -580,12 +568,8 @@ var Musees = (function () {
     liens.className = "note";
     [["Site officiel", lieu.site], ["Fiche de la Ville", lieu.lien]]
       .forEach(function (paire) {
-        if (!paire[1]) return;
-        var a = document.createElement("a");
-        a.href = paire[1];
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-        a.textContent = paire[0];
+        var a = Outils.lienExterne(paire[1], paire[0]);
+        if (!a) return;
         liens.appendChild(a);
         liens.appendChild(document.createTextNode(" "));
       });
@@ -625,7 +609,7 @@ var Musees = (function () {
       corps.appendChild(note);
     }).catch(function (e) {
       Transports.ouvrirFiche("Musées", "").textContent =
-        "Données indisponibles : " + e.message;
+        "Données indisponibles : " + Outils.messageErreur(e) + ".";
     });
   }
 
@@ -635,11 +619,18 @@ var Musees = (function () {
     var chip = document.getElementById("chip-musees");
     if (chip) chip.addEventListener("click", ouvrirListe);
 
-    carte.on("styledata", function () {
-      stylePret = true;
-      ajouterCouches();
+    ["musees-points", "musees-noms"].forEach(function (couche) {
+      carte.on("click", couche, function (ev) {
+        if (ev.features && ev.features.length) ouvrirFiche(ev.features[0].properties.idx);
+      });
+      carte.on("mouseenter", couche, function () {
+        carte.getCanvas().style.cursor = "pointer";
+      });
+      carte.on("mouseleave", couche, function () {
+        carte.getCanvas().style.cursor = "";
+      });
     });
-    if (carte.isStyleLoaded()) stylePret = true;
+    Carte.surStyle(ajouterCouches);
 
     charger().then(function () {
       ajouterCouches();

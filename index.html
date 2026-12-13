@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self'">
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.workers.dev; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self'">
   <meta name="theme-color" content="#1a5fb4">
   <meta name="description" content="Carte détaillée de Strasbourg et de l'Eurométropole, consultable hors ligne : rues, bâtiments 3D, recherche.">
   <title>Strasbourg &amp; Eurométropole</title>
@@ -62,7 +62,7 @@
       <div id="avis" role="status" hidden></div>
     </div>
     <div id="boutons">
-      <button id="btn-transports" type="button" title="Afficher ou masquer le réseau CTS"
+      <button id="btn-transports" type="button" title="Afficher ou masquer le réseau de transport sur la carte"
               aria-pressed="true">🚋</button>
       <button id="btn-3d" type="button" title="Basculer la vue 3D" aria-pressed="false">3D</button>
       <button id="btn-theme" type="button" title="Basculer clair / sombre">◐</button>
@@ -85,6 +85,7 @@
   <script src="lib/basemaps.js"></script>
   <!-- ordre imposé par les dépendances : app.js expose Carte, reseau.js les
        données, itineraires.js le calcul ; transports.js amorce l'ensemble. -->
+  <script src="outils.js"></script>
   <script src="app.js"></script>
   <script src="reseau.js"></script>
   <script src="itineraires.js"></script>

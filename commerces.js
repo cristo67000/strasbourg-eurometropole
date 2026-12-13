@@ -19,7 +19,6 @@ var Commerces = (function () {
   var donnees = null;
   var chargement = null;
   var carte = null;
-  var stylePret = false;
   var DISTANCE_MAX_M = 40;
 
   var LIBELLES = {
@@ -50,34 +49,7 @@ var Commerces = (function () {
     return chargement;
   }
 
-  function distanceM(lat1, lon1, lat2, lon2) {
-    return Math.hypot((lon1 - lon2) * 74000.0, (lat1 - lat2) * 111200.0);
-  }
-
   // ---------- couche dédiée (pharmacies, épiceries bio) ----------
-  // Icône dessinée au canvas (pastille colorée + emoji), pas d'asset à
-  // précacher — même technique que les pictogrammes tram/bus de
-  // transports.js, dupliquée ici en une quinzaine de lignes plutôt que
-  // partagée entre modules pour ce seul besoin.
-  function icone(couleur, glyphe) {
-    var t = 64;
-    var c = document.createElement("canvas");
-    c.width = t; c.height = t;
-    var ctx = c.getContext("2d");
-    ctx.beginPath();
-    ctx.arc(t / 2, t / 2, t / 2 - 2, 0, Math.PI * 2);
-    ctx.fillStyle = couleur;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#ffffff";
-    ctx.stroke();
-    ctx.font = "34px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(glyphe, t / 2, t / 2 + 2);
-    return ctx.getImageData(0, 0, t, t);
-  }
-
   function geojsonCoucheDediee() {
     var features = [];
     donnees.lieux.forEach(function (l, idx) {
@@ -92,14 +64,14 @@ var Commerces = (function () {
   }
 
   function ajouterCouches() {
-    if (!carte || !donnees || !stylePret) return;
+    if (!carte || !donnees || !Carte.stylePret()) return;
     if (carte.getSource("commerces-dedies")) return;
     var sombre = Carte.themeSombre();
 
     carte.addSource("commerces-dedies", { type: "geojson", data: geojsonCoucheDediee() });
     CATEGORIES_COUCHE_DEDIEE.forEach(function (cat) {
       if (!carte.hasImage("commerce-" + cat)) {
-        carte.addImage("commerce-" + cat, icone(COULEURS_COUCHE_DEDIEE[cat], GLYPHES_COUCHE_DEDIEE[cat]),
+        carte.addImage("commerce-" + cat, Outils.iconePastille(COULEURS_COUCHE_DEDIEE[cat], GLYPHES_COUCHE_DEDIEE[cat]),
           { pixelRatio: 2 });
       }
     });
@@ -144,15 +116,6 @@ var Commerces = (function () {
       }
     });
 
-    ["commerces-dedies-points", "commerces-dedies-icones"].forEach(function (couche) {
-      carte.on("click", couche, function (ev) {
-        if (!ev.features || !ev.features.length) return;
-        var idx = ev.features[0].properties.idx;
-        charger().then(function () { ouvrirFiche(donnees.lieux[idx]); });
-      });
-      carte.on("mouseenter", couche, function () { carte.getCanvas().style.cursor = "pointer"; });
-      carte.on("mouseleave", couche, function () { carte.getCanvas().style.cursor = ""; });
-    });
   }
 
   /* Le clic tombe sur un point du fond de carte (Protomaps), pas directement
@@ -167,7 +130,7 @@ var Commerces = (function () {
     var meilleur = null, dMin = DISTANCE_MAX_M;
     donnees.lieux.forEach(function (l) {
       if (l.categorie !== categorie) return;
-      var d = distanceM(lat, lon, l.lat, l.lon);
+      var d = Reseau.distanceM(lat, lon, l.lat, l.lon);
       if (d < dMin) { dMin = d; meilleur = l; }
     });
     return meilleur;
@@ -228,15 +191,10 @@ var Commerces = (function () {
       corps.appendChild(pasHoraire);
     }
 
-    if (lieu.site) {
-      var liens = document.createElement("p");
-      liens.className = "note";
-      var a = document.createElement("a");
-      a.href = lieu.site;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.textContent = "Site internet";
-      liens.appendChild(a);
+    var lienSite = Outils.lienExterne(lieu.site, "Site internet");
+    if (lienSite) {
+      var liens = Outils.el("p", "note");
+      liens.appendChild(lienSite);
       corps.appendChild(liens);
     }
 
@@ -271,11 +229,16 @@ var Commerces = (function () {
   function initialiser(instanceCarte) {
     carte = instanceCarte;
 
-    carte.on("styledata", function () {
-      stylePret = true;
-      ajouterCouches();
+    ["commerces-dedies-points", "commerces-dedies-icones"].forEach(function (couche) {
+      carte.on("click", couche, function (ev) {
+        if (!ev.features || !ev.features.length) return;
+        var idx = ev.features[0].properties.idx;
+        charger().then(function () { ouvrirFiche(donnees.lieux[idx]); });
+      });
+      carte.on("mouseenter", couche, function () { carte.getCanvas().style.cursor = "pointer"; });
+      carte.on("mouseleave", couche, function () { carte.getCanvas().style.cursor = ""; });
     });
-    if (carte.isStyleLoaded()) stylePret = true;
+    Carte.surStyle(ajouterCouches);
 
     charger().then(function () {
       ajouterCouches();
@@ -292,7 +255,7 @@ var Commerces = (function () {
         else ouvrirFicheIntrouvable(p.kind, p.name);
       }).catch(function (e) {
         Transports.ouvrirFiche(p.name || "", "").textContent =
-          "Détails indisponibles : " + e.message;
+          "Détails indisponibles : " + Outils.messageErreur(e) + ".";
       });
     });
 

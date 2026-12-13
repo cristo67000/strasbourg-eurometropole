@@ -9,7 +9,6 @@ var Poi = (function () {
   var BASE = "strasbourg-poi";
   var STORE = "poi";
   var carte = null;
-  var stylePret = false;
   var visible = true;
   var baseOuverte = null;
 
@@ -104,7 +103,7 @@ var Poi = (function () {
   }
 
   function ajouterCouches() {
-    if (!carte || !stylePret) return;
+    if (!carte || !Carte.stylePret()) return;
     if (carte.getSource("poi")) return;
     var sombre = Carte.themeSombre();
     var vis = visible ? "visible" : "none";
@@ -141,14 +140,6 @@ var Poi = (function () {
         "text-halo-color": sombre ? "#111111" : "#ffffff",
         "text-halo-width": 1.8
       }
-    });
-
-    ["poi-points", "poi-noms"].forEach(function (couche) {
-      carte.on("click", couche, function (ev) {
-        if (ev.features && ev.features.length) ouvrirFiche(ev.features[0].properties.id);
-      });
-      carte.on("mouseenter", couche, function () { carte.getCanvas().style.cursor = "pointer"; });
-      carte.on("mouseleave", couche, function () { carte.getCanvas().style.cursor = ""; });
     });
 
     rafraichirCouche();
@@ -371,7 +362,8 @@ var Poi = (function () {
       lien.href = URL.createObjectURL(new Blob([contenu], { type: "application/json" }));
       lien.download = "poi-strasbourg-eurometropole.json";
       lien.click();
-      URL.revokeObjectURL(lien.href);
+      // révoquer tout de suite annule le téléchargement sur certains Safari
+      setTimeout(function () { URL.revokeObjectURL(lien.href); }, 10000);
     });
   }
 
@@ -496,12 +488,14 @@ var Poi = (function () {
     var chip = document.getElementById("chip-poi");
     if (chip) chip.addEventListener("click", ouvrirListe);
 
-    carte.on("styledata", function () {
-      stylePret = true;
-      ajouterCouches();
+    ["poi-points", "poi-noms"].forEach(function (couche) {
+      carte.on("click", couche, function (ev) {
+        if (ev.features && ev.features.length) ouvrirFiche(ev.features[0].properties.id);
+      });
+      carte.on("mouseenter", couche, function () { carte.getCanvas().style.cursor = "pointer"; });
+      carte.on("mouseleave", couche, function () { carte.getCanvas().style.cursor = ""; });
     });
-    if (carte.isStyleLoaded()) stylePret = true;
-    ajouterCouches();
+    Carte.surStyle(ajouterCouches);
   }
 
   return {

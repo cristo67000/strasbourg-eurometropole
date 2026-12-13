@@ -1,9 +1,10 @@
 {
-  "build": "2026-12-13.0904af11",
+  "build": "2026-12-13.4dc77a12",
   "fichiers": [
     "index.html",
     "style.css",
     "manifest.webmanifest",
+    "outils.js",
     "app.js",
     "reseau.js",
     "itineraires.js",

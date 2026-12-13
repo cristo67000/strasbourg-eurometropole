@@ -37,6 +37,20 @@ test('B2 — changer de thème n\'ajoute pas d\'écouteurs ; un clic ouvre une s
   await ctx.close();
 });
 
+test('course au chargement — les couches sont posées même si un script arrive en retard', async () => {
+  // Les scripts ne sont pas différés : si transports.js tarde, la carte a le
+  // temps d'émettre « styledata » avant que quiconque ne l'écoute.
+  const ctx = await nav.newContext(optionsMobile());
+  await ctx.route('**/reseau.js', async (route) => { await new Promise((r) => setTimeout(r, 900)); route.continue(); });
+  const page = await ctx.newPage();
+  await page.goto(srv.url); await pret(page);
+  await page.waitForFunction(() => {
+    const c = Carte.instance();
+    return ['cts-stations-points', 'cts-traces-lignes', 'musees-points', 'poi-points', 'commerces-dedies-points'].every((l) => c.getLayer(l));
+  }, null, { timeout: 10000 });
+  await ctx.close();
+});
+
 test('U11 — le thème suit le système tant que l\'utilisateur n\'a pas choisi', async () => {
   const { ctx, page } = await ouvrir({ colorScheme: 'dark' });
   const sombre = () => page.evaluate(() => document.body.classList.contains('sombre'));

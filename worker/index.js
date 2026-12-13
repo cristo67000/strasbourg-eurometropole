@@ -115,6 +115,15 @@ async function ctsPerturbations(lignes, env, origine) {
 
 // ---------- SNCF (Navitia) ----------
 
+/* Navitia écrit ses dates « 20261213T101500 » (heure locale du réseau, sans
+   fuseau), que `new Date()` ne sait pas lire : l'appli aurait affiché une
+   heure vide. On renvoie « 2026-12-13T10:15:00 », lu par le navigateur comme
+   une heure locale — celle de Strasbourg pour un voyageur sur place. */
+function dateNavitia(texte) {
+  var m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/.exec(texte || "");
+  return m ? m[1] + "-" + m[2] + "-" + m[3] + "T" + m[4] + ":" + m[5] + ":" + m[6] : texte;
+}
+
 async function sncfPassages(gare, env, origine) {
   if (!gare) return erreurJSON("paramètre 'gare' manquant", origine, 400);
   // reseau.json stocke l'id brut du GTFS SNCF ("StopArea:OCE...") ; Navitia
@@ -139,8 +148,8 @@ async function sncfPassages(gare, env, origine) {
     return {
       ligne: infos.code || infos.commercial_mode || "TER",
       destination: infos.direction || infos.headsign || "",
-      theorique: theorique,
-      estime: estime,
+      theorique: dateNavitia(theorique),
+      estime: dateNavitia(estime),
       retard: theorique && estime && theorique !== estime,
     };
   });

@@ -6,7 +6,6 @@ var Transports = (function () {
   var carte = null;
   var visible = true;
   var ligneIsolee = null; // indicatif de la ligne mise en évidence
-  var stylePret = false;  // le style est analysé, on peut y ajouter des couches
   var tarifs = null;
 
   var JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
@@ -59,27 +58,6 @@ var Transports = (function () {
   // pastille colorée + pictogramme emoji, lisible sans dépendre de la seule
   // couleur (accessibilité daltonisme). L'icône « mixte » est une pilule à
   // deux moitiés, une par mode, pour montrer clairement les deux à la fois.
-  var iconesPretes = false;
-
-  function canvasRond(couleur, glyphe) {
-    var t = 64;
-    var c = document.createElement("canvas");
-    c.width = t; c.height = t;
-    var ctx = c.getContext("2d");
-    ctx.beginPath();
-    ctx.arc(t / 2, t / 2, t / 2 - 2, 0, Math.PI * 2);
-    ctx.fillStyle = couleur;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#ffffff";
-    ctx.stroke();
-    ctx.font = "34px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(glyphe, t / 2, t / 2 + 2);
-    return ctx.getImageData(0, 0, t, t);
-  }
-
   function canvasMixte(couleurTram, couleurBus, glypheTram, glypheBus) {
     var l = 96, h = 64, r = h / 2;
     var c = document.createElement("canvas");
@@ -130,10 +108,9 @@ var Transports = (function () {
 
   function ajouterIcones() {
     if (carte.hasImage("cts-icone-tram")) return;
-    carte.addImage("cts-icone-tram", canvasRond("#c8102e", "🚊"), { pixelRatio: 2 });
-    carte.addImage("cts-icone-bus", canvasRond("#1a5fb4", "🚌"), { pixelRatio: 2 });
+    carte.addImage("cts-icone-tram", Outils.iconePastille("#c8102e", "🚊"), { pixelRatio: 2 });
+    carte.addImage("cts-icone-bus", Outils.iconePastille("#1a5fb4", "🚌"), { pixelRatio: 2 });
     carte.addImage("cts-icone-mixte", canvasMixte("#c8102e", "#1a5fb4", "🚊", "🚌"), { pixelRatio: 2 });
-    iconesPretes = true;
   }
 
   /* Idempotente : appelée dès que le réseau est chargé puis à chaque
@@ -149,7 +126,7 @@ var Transports = (function () {
     // vrai). Sans ce garde-fou : exception dans geojsonStations(), la source
     // cts-traces reste seule ajoutée, et le guard ci-dessous bloque alors
     // tout nouvel essai pour le reste de la session.
-    if (!carte || !Reseau.reseauPret() || !stylePret) return;
+    if (!carte || !Reseau.reseauPret() || !Carte.stylePret()) return;
     if (carte.getSource("cts-traces")) return;
 
     carte.addSource("cts-traces", { type: "geojson", data: "data/cts-traces.geojson" });
@@ -306,19 +283,6 @@ var Transports = (function () {
 
     if (ligneIsolee) appliquerIsolement();
 
-    ["cts-stations-points", "cts-stations-noms", "cts-stations-icones"].forEach(function (couche) {
-      carte.on("click", couche, function (ev) {
-        if (ev.features && ev.features.length) {
-          ouvrirFicheStation(ev.features[0].properties.idx);
-        }
-      });
-      carte.on("mouseenter", couche, function () {
-        carte.getCanvas().style.cursor = "pointer";
-      });
-      carte.on("mouseleave", couche, function () {
-        carte.getCanvas().style.cursor = "";
-      });
-    });
   }
 
   function basculerVisibilite(force) {
@@ -330,8 +294,6 @@ var Transports = (function () {
         }
       });
     document.getElementById("btn-transports").setAttribute("aria-pressed", String(visible));
-    document.getElementById("chips").hidden = !visible;
-    if (!visible) fermerFiche();
     return visible;
   }
 
@@ -610,7 +572,7 @@ var Transports = (function () {
         : "Horaires théoriques CTS — sans tenir compte du trafic.";
       corps.appendChild(pied);
     }).catch(function (e) {
-      ouvrirFiche(station[1], "").textContent = "Horaires indisponibles : " + e.message;
+      ouvrirFiche(station[1], "").textContent = "Horaires indisponibles : " + Outils.messageErreur(e) + ".";
     });
   }
 
@@ -743,7 +705,7 @@ var Transports = (function () {
         "auprès de la CTS avant achat.";
       corps.appendChild(note);
     }).catch(function (e) {
-      ouvrirFiche("Tarifs CTS", "").textContent = "Tarifs indisponibles : " + e.message;
+      ouvrirFiche("Tarifs CTS", "").textContent = "Tarifs indisponibles : " + Outils.messageErreur(e) + ".";
     });
   }
 
@@ -769,11 +731,23 @@ var Transports = (function () {
     Poi.initialiser(carte);
     TempsReel.initialiser();
 
-    carte.on("styledata", function () {
-      stylePret = true;
-      ajouterCouches();
+    // Écouteurs posés UNE fois : dans ajouterCouches(), rejouée à chaque
+    // changement de thème, ils s'empilaient (un clic ouvrait la fiche autant
+    // de fois qu'on avait changé de thème).
+    ["cts-stations-points", "cts-stations-noms", "cts-stations-icones"].forEach(function (couche) {
+      carte.on("click", couche, function (ev) {
+        if (ev.features && ev.features.length) {
+          ouvrirFicheStation(ev.features[0].properties.idx);
+        }
+      });
+      carte.on("mouseenter", couche, function () {
+        carte.getCanvas().style.cursor = "pointer";
+      });
+      carte.on("mouseleave", couche, function () {
+        carte.getCanvas().style.cursor = "";
+      });
     });
-    if (carte.isStyleLoaded()) stylePret = true;
+    Carte.surStyle(ajouterCouches);
 
     Reseau.chargerReseauSeul().then(function () {
       ajouterCouches();
@@ -792,7 +766,9 @@ var Transports = (function () {
     }).catch(function (e) {
       console.warn("Réseau CTS indisponible :", e.message);
       document.getElementById("btn-transports").disabled = true;
-      document.getElementById("chips").hidden = true;
+      ["chip-itineraire", "chip-lignes"].forEach(function (id) {
+        document.getElementById(id).hidden = true;
+      });
     });
   }
 
