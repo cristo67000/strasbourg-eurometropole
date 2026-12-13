@@ -36,8 +36,8 @@ compris, avec repli honnête sur l'horaire brut quand la syntaxe dépasse ce
 qui est interprété.
 
 **Phase 5 réalisée** : application installable et 100 % utilisable hors ligne.
-Un service worker précache le code, les styles, les polices et toutes les
-données (812 fichiers) dès la première visite ; le fond de carte
+Un service worker précache le code, les styles, les polices utiles et toutes les
+données (64 fichiers, 4,7 Mo) dès la première visite ; le fond de carte
 (`tiles.pmtiles`, ~31 Mo) se télécharge à part, à la demande, via le bouton
 « Carte hors ligne », avec barre de progression. Testé serveur coupé :
 carte, recherche, réseau et fiches restent pleinement fonctionnels.
@@ -57,7 +57,7 @@ expositions en cours, faute de jeu de données ouvert trouvé pour l'agenda cult
 
 **Phase 8 réalisée** : publication sur GitHub Pages (dépôt public
 `cristo67000/strasbourg-eurometropole`), vérifiée en ligne — service worker installé,
-814 fichiers précachés, carte et fiches fonctionnelles. Le Worker Cloudflare de la
+carte et fiches fonctionnelles. Le Worker Cloudflare de la
 phase 7 reste à déployer séparément quand les comptes/tokens seront disponibles.
 
 **Icônes tram/bus** : les arrêts affichent désormais un pictogramme dédié (tram, bus,
@@ -80,6 +80,16 @@ Maison Vitale…) ont leur propre pictogramme sur la carte ; les six autres cat�
 sont déjà affichées par le fond de carte — voir
 [ARCHITECTURE.md § 5.1](ARCHITECTURE.md#51-commerces-et-services-restaurants-cafés-bars-bureaux-de-poste-librairies-médiathèques-pharmacies-épiceries-bio--réalisé).
 
+**Audit de décembre 2026** (rapport : [docs/audit-2026-12.md](docs/audit-2026-12.md)) :
+horaires CTS et TER régénérés (valables jusqu'à fin mai 2027) avec leur période de
+validité affichée et un avertissement avant expiration ; hors-ligne fiabilisé (l'appli
+se rouvre en mode avion, les mises à jour s'annoncent) ; interface refaite pour le
+pouce (recherche sur toute la largeur, rubriques sur une ligne, zones tactiles de
+44 px, prochains passages en tête de fiche) ; contraste AA et navigation au clavier ;
+première visite ramenée de 14,9 Mo à 4,7 Mo ; données OpenStreetMap et fond de carte
+de décembre 2026 ; tests automatiques sans build — voir
+[ARCHITECTURE.md § 12](ARCHITECTURE.md#12-audit-de-décembre-2026).
+
 ## Lancer en local
 
 Le serveur standard de Python ne gère pas les requêtes HTTP *Range* dont
@@ -93,75 +103,85 @@ puis ouvrir http://localhost:8135
 
 ## Régénérer les données
 
-- **Tuiles** (fond de carte, depuis la build quotidienne Protomaps) :
+À faire à chaque changement d'horaires (rentrée, Marché de Noël, service annuel SNCF
+de décembre, été) et au plus tard deux semaines avant la fin de validité — l'appli
+l'affiche dans « Plus » → « À propos et données », et `verifie.py` la rappelle.
 
-  ```
-  build\pmtiles.exe extract https://build.protomaps.com/AAAAMMJJ.pmtiles data/tiles.pmtiles --bbox=7.50,48.40,7.92,48.70
-  ```
+Dans l'ordre :
 
-- **Index des rues** (Overpass/OSM) : `python build/rues.py`
+1. **Réseau CTS + SNCF** (GTFS officiels) :
 
-- **Réseau CTS + SNCF** (GTFS officiels, à refaire à chaque changement
-  d'horaires — rentrée, Marché de Noël, été) :
+   ```
+   python build/reseau.py --rafraichir
+   ```
 
-  ```
-  python build/reseau.py
-  ```
+   Sans `--rafraichir`, le script reprend les fichiers de `build/cache/` (utile en
+   développement, jamais pour une vraie mise à jour). `--sans-ter` reconstruit la
+   seule CTS. Le script affiche les écarts avec la régénération précédente (lignes
+   ou tarifs apparus ou disparus) : les lire, ce sont parfois des anomalies de la
+   source.
 
-  Option `--sans-ter` pour reconstruire la seule CTS (plus rapide, utile en
-  développement).
+2. **Données OpenStreetMap** (Overpass ; les serveurs sont souvent saturés, les
+   scripts relancent d'eux-mêmes) :
 
-- **Musées et lieux de visite** (OpenStreetMap + fiches de la Ville + photos
-  Commons) :
+   ```
+   python build/rues.py
+   python build/commerces.py
+   python build/musees.py
+   python build/traces.py
+   ```
 
-  ```
-  python build/musees.py
-  ```
+   `musees.py --sans-photos` va plus vite (les fichiers `img/musees/*.webp` ne sont
+   alors ni rafraîchis ni supprimés). `traces.py` garde les relations OSM dans
+   `build/cache/osm-*.json` : supprimer ces deux fichiers pour un vrai rafraîchissement.
 
-  Option `--sans-photos` pour aller plus vite (les fichiers `img/musees/*.webp`
-  ne sont alors ni rafraîchis ni supprimés).
+3. **Fond de carte** (dernier build quotidien Protomaps ; nécessite le binaire
+   `pmtiles` dans `build/`, voir l'en-tête du script) :
 
-- **Restaurants, cafés, bars, bureaux de poste, librairies, médiathèques** (horaires et
-  site web, OpenStreetMap) :
+   ```
+   python build/tuiles.py
+   ```
 
-  ```
-  python build/commerces.py
-  ```
+4. **Contrôles de cohérence**, puis **numéro de build et liste de précache** :
 
-- **Liste de précache du service worker** (à refaire après tout ajout ou
-  suppression de fichier servi par l'app) :
+   ```
+   python build/verifie.py
+   python build/manifeste.py
+   ```
 
-  ```
-  python build/manifeste.py
-  ```
+   `verifie.py` doit finir à 0 anomalie. `manifeste.py` est à relancer après **tout**
+   changement d'un fichier servi (code, style, données) : c'est lui qui change le
+   numéro de build dans `sw.js`, seul signal de mise à jour pour les navigateurs.
+   Sans changement de contenu, il ne modifie rien.
 
-- **Icônes de l'app** (rarement nécessaire, seulement si le motif change) :
+Chaque script écrit lui-même sa section de `data/version.json`. Les archives
+téléchargées et les réponses Overpass sont mises en cache dans `build/cache/` (non
+versionné) ; supprimer ce dossier force un rechargement complet.
 
-  ```
-  python build/icones.py
-  ```
+Rarement nécessaire : `python build/icones.py` (icônes de l'app, si le motif change).
 
-- **Tracés des lignes** (relations OSM ; le GTFS CTS n'a pas de `shapes.txt`) :
+## Tests
 
-  ```
-  python build/traces.py
-  ```
+Aucun build. Détails dans [tests/README.md](tests/README.md).
 
-- **Contrôles de cohérence** — à lancer après toute régénération :
+```
+node --test "tests/unitaires/*.test.mjs"
+python -m unittest discover -s tests/python
+node --test --test-concurrency=1 "tests/e2e/*.test.mjs"
+node tests/lighthouse.mjs
+```
 
-  ```
-  python build/verifie.py
-  ```
-
-Mettre à jour `data/version.json` après régénération. Les archives
-téléchargées et les réponses Overpass sont mises en cache dans `build/cache/`
-(non versionné) ; supprimer ce dossier force un rechargement complet.
+Les deux dernières commandes demandent `cd tests && npm install && npx playwright
+install chromium` (outils de développement, jamais chargés par l'appli).
 
 ## Crédits et licences
 
 - Données cartographiques © les contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL)
 - Horaires, arrêts et tarifs : [GTFS CTS](https://www.cts-strasbourg.eu) via
-  [transport.data.gouv.fr](https://transport.data.gouv.fr) (licence ouverte)
+  [transport.data.gouv.fr](https://transport.data.gouv.fr) (Licence Ouverte 2.0)
+- Horaires des trains : [GTFS SNCF](https://transport.data.gouv.fr/datasets/horaires-sncf) (ODbL)
+- Descriptions des musées : [data.strasbourg.eu](https://data.strasbourg.eu), jeu
+  `lieux_culture` ; photos : Wikimedia Commons, crédit sous chaque photo
 - Tuiles : [Protomaps](https://protomaps.com) (builds quotidiennes libres)
 - Rendu : [MapLibre GL JS](https://maplibre.org) (BSD), [PMTiles](https://github.com/protomaps/PMTiles) (BSD)
 - Polices Noto (OFL, voir `assets/glyphs/OFL.txt`)

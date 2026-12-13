@@ -5,10 +5,10 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { lancer, serveur, optionsMobile, pret, indexStation, axeSource, RACINE, ECRANS, THEMES } from './outils.mjs';
+import { lancer, serveur, optionsMobile, pret, indexStation, axeSource, RACINE, CAPTURES, ECRANS, THEMES } from './outils.mjs';
 
 let srv, nav;
-before(async () => { srv = await serveur(8143); nav = await lancer(); });
+before(async () => { srv = await serveur(8143); nav = await lancer(); fs.mkdirSync(CAPTURES, { recursive: true }); });
 after(async () => { await nav.close(); await srv.arreter(); });
 
 const validite = JSON.parse(fs.readFileSync(path.join(RACINE, 'data', 'reseau.json'), 'utf8')).validite;
@@ -117,6 +117,7 @@ test('D4 — fin de validité proche : chip d\'alerte et avertissement dans la f
   const texte = await texteFiche(page);
   assert.match(texte, new RegExp(`s'arrêtent dans 5 jours \\(le ${fr(validite.CTS.fin)}\\)`));
   assert.match(texte, new RegExp(`valables du ${fr(validite.CTS.debut)} au ${fr(validite.CTS.fin)}`));
+  await page.screenshot({ path: path.join(CAPTURES, 'validite-bientot.png') });
   await ctx.close();
 });
 
@@ -128,6 +129,7 @@ test('D4 — période dépassée : message clair dans la fiche et dans l\'itiné
   let texte = await texteFiche(page);
   assert.match(texte, new RegExp(`Les horaires CTS enregistrés dans l'appli s'arrêtent au ${fr(validite.CTS.fin)}`));
   assert.doesNotMatch(texte, /Aucun passage connu/);
+  await page.screenshot({ path: path.join(CAPTURES, 'validite-perimee.png') });
   await ficheStation(page, 'Strasbourg', 'SNCF');
   assert.match(await texteFiche(page), new RegExp(`Les horaires SNCF enregistrés dans l'appli s'arrêtent au ${fr(validite.SNCF.fin)}`));
   await page.evaluate(() => {

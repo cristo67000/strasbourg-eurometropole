@@ -722,7 +722,6 @@ var Transports = (function () {
     Musees.initialiser(carte);
     Commerces.initialiser(carte);
     Poi.initialiser(carte);
-    TempsReel.initialiser();
     Apropos.initialiser();
 
     // Écouteurs posés UNE fois : dans ajouterCouches(), rejouée à chaque

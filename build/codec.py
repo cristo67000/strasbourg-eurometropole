@@ -5,8 +5,9 @@ Chaque entier est découpé en groupes de 5 bits ; le bit 6 sert de marqueur de
 continuation. Les valeurs 0-31 tiennent donc sur un caractère, ce qui est le
 cas courant des écarts entre deux passages successifs (quelques minutes).
 
-Le décodeur JavaScript équivalent se trouve dans transports.js (fonction
-`decoderMinutes`) — toute modification ici doit y être reportée.
+Le décodeur JavaScript équivalent se trouve dans reseau.js (`decoderEntiers`
+et `decoderSuite`) — toute modification ici doit y être reportée. L'accord
+entre les deux est vérifié par tests/unitaires/reseau.test.mjs.
 """
 
 ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_"

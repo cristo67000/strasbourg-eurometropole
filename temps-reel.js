@@ -227,13 +227,7 @@ var TempsReel = (function () {
     rafraichirEtat();
   }
 
-  function initialiser() {
-    var chip = document.getElementById("chip-en-ligne");
-    if (chip) chip.addEventListener("click", ouvrirPanneau);
-  }
-
   return {
-    initialiser: initialiser,
     actif: actif,
     essayerStation: essayerStation,
     ouvrirPanneau: ouvrirPanneau

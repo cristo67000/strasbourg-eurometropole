@@ -19,9 +19,7 @@ d'utilisateur et un mot de passe vide — c'est déjà géré par `index.js`.
 ## Déployer
 
 ```
-npm install -g wrangler       # une fois, nécessite Node (absent de ce poste
-                                de dev — à faire depuis une machine qui l'a,
-                                ou via le Worker Playground cloudflare.com)
+npm install -g wrangler       # une fois (Node est installé sur le poste de dev)
 cd worker
 wrangler login
 wrangler secret put CTS_TOKEN
@@ -35,8 +33,11 @@ temps-reel.<compte>.workers.dev`). Une fois l'app publiée sur GitHub Pages
 plutôt que `*`, et redéployer.
 
 Coller ensuite l'URL du Worker dans le panneau « Mode en ligne » de l'app
-(bouton dans la fiche « Carte hors ligne ») — voir `temps-reel.js` à la
-racine du projet. Tant qu'aucune URL n'est configurée, l'app se comporte
+(bouton ⋯ « Plus » → « Mode en ligne ») — voir `temps-reel.js` à la racine du
+projet. **L'adresse doit être en `https://….workers.dev`** : la politique de
+sécurité de la page (`connect-src` dans `index.html`) n'autorise que ce
+domaine, et le panneau refuse toute autre adresse. Pour un domaine
+personnalisé, il faudra l'ajouter à cette directive. Tant qu'aucune URL n'est configurée, l'app se comporte
 exactement comme en phase 6 : uniquement les horaires théoriques.
 
 ## Non vérifié en conditions réelles
@@ -53,7 +54,10 @@ requête, vérifier en particulier :
   vers `stop_area:OCE...` pour Navitia) ;
 - la présence effective des champs `base_departure_date_time` /
   `departure_date_time` dans les réponses `departures` (utilisés pour
-  détecter un retard).
+  détecter un retard) ;
+- le format des dates Navitia : la documentation les donne sous la forme
+  `20261213T101500`, que le Worker convertit en `2026-12-13T10:15:00`
+  (`dateNavitia`) — sans cette conversion l'app affichait une heure vide.
 
 Si un champ diffère, la correction se fait uniquement dans `index.js` —
 rien côté client à changer, `temps-reel.js` ne connaît que le contrat

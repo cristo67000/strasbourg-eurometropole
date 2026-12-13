@@ -20,11 +20,12 @@ import zipfile
 from pathlib import Path
 
 import codec
+import overpass
 
 RACINE = Path(__file__).resolve().parent.parent
 DATA = RACINE / "data"
 CACHE = Path(__file__).resolve().parent / "cache"
-BBOX = (48.40, 7.50, 48.70, 7.92)  # sud, ouest, nord, est — emprise des tuiles
+BBOX = overpass.BBOX  # sud, ouest, nord, est — emprise des tuiles
 
 # la console Windows (cp1252) rend les accents illisibles sans cela
 if hasattr(sys.stdout, "reconfigure"):

@@ -86,14 +86,16 @@ Glyphes de police et sprites embarqués dans `assets/` (obligatoire hors ligne).
 
 Source : **GTFS officiel CTS**, `https://opendata.cts-strasbourg.eu/google_transit.zip`
 (référencé sur transport.data.gouv.fr, et non sur data.strasbourg.eu comme supposé
-initialement). `build/cts.py` le transforme en JSON compacts :
+initialement). `build/reseau.py` (d'abord `build/cts.py`, avant la réunion avec la
+SNCF au § 4) le transforme en JSON compacts — chiffres du premier relevé, ceux du
+relevé courant sont dans `data/version.json` :
 
-- `data/cts-reseau.json` (50 Ko) — 48 lignes avec couleurs officielles et parcours
-  ordonnés, et 569 **stations** obtenues en regroupant les 1 360 points d'arrêt
-  (le GTFS n'a pas de `parent_station` : on groupe par préfixe d'identifiant
-  `NOM_NN`, puis on fusionne les homonymes à moins de 400 m).
-- `data/cts-courses.json` (**0,23 Mo**) — la structure complète des 47 147 courses,
-  les 121 calendriers et les 574 correspondances à pied.
+- `data/reseau.json` (d'abord `cts-reseau.json`, 50 Ko) — 48 lignes avec couleurs
+  officielles et parcours ordonnés, et 569 **stations** obtenues en regroupant les
+  1 360 points d'arrêt (le GTFS n'a pas de `parent_station` utilisable : on groupe
+  par préfixe d'identifiant `NOM_NN`, puis on fusionne les homonymes à moins de 400 m).
+- `data/courses.json` (d'abord `cts-courses.json`, **0,23 Mo**) — la structure
+  complète des 47 147 courses, les 121 calendriers et les 574 correspondances à pied.
 - `data/cts-tarifs.json` — 30 titres, voir 3.4.
 
 **Modèle « motifs de desserte ».** Une première version stockait, par station, la
@@ -126,6 +128,29 @@ centre (Homme de Fer) n'ont de tram qu'en soirée, le jour étant assuré par le
 « Remplacement-A/E » et « Remplacement-B/F ». La fiche arrêt l'annonce explicitement
 (« reprise à 22:00 ») au lieu de renvoyer au lendemain.
 
+**Période de validité (décembre 2026).** `reseau.py` écrit dans `reseau.json`, pour
+chaque réseau, le premier et le dernier jour où une course circule réellement
+(`validite`), avec la date de publication du fichier relevée au téléchargement. Le
+client en tire quatre états — avant, ok, bientôt (14 jours), périmé
+(`Reseau.etatValidite`) — affichés dans les fiches, l'itinéraire et « À propos »
+(§ 12). Calculé sur les jours desservis et non sur les bornes des calendriers : un
+calendrier peut courir jusqu'au dimanche sans qu'aucune course ne roule ce jour-là.
+
+**Piège de structure, décembre 2026.** Le fichier CTS du 11/12/2026 a gagné deux
+colonnes dans `stops.txt` (`location_type`, toujours 0, et `parent_station`, vide).
+Le script choisissait sa branche — « arrêts à plat » (CTS) ou « gares et quais »
+(SNCF) — sur la *présence* de la colonne : il a pris la branche SNCF, n'a gardé
+aucune station CTS, et s'est terminé sans erreur. La branche se choisit maintenant
+sur le *contenu* (au moins une ligne `location_type=1`), et un réseau sans station
+arrête le script.
+
+**Piège de calendrier, automne 2026.** Le fichier publié en juillet retirait le
+service normal des trams pendant les vacances de la Toussaint et le Marché de Noël
+(exceptions de type 2) sans contenir le service de remplacement, publié plus tard.
+L'appli a donc montré des jours sans tram alors que les données étaient « valides
+jusqu'en janvier ». La date de fin ne suffit pas : `verifie.py` contrôle désormais,
+jour par jour sur 30 jours, que chaque réseau et chaque ligne de tram a des courses.
+
 ### 3.2 Temps réel (en ligne) — *réalisé côté code, non vérifié en conditions réelles*
 
 L'API temps réel CTS (`api.cts-strasbourg.eu`, SIRI Lite : `stop-monitoring`,
@@ -139,8 +164,13 @@ un Worker Cloudflare (offre gratuite suffisante) qui :
 - ne relaie que trois endpoints en lecture (`/cts/passages`, `/cts/perturbations`,
   `/sncf/passages`) — aucune écriture possible vers CTS ou SNCF.
 
-Client (**`temps-reel.js`**) : un chip « Mode en ligne » ouvre un panneau où coller
-l'URL du Worker déployé (stockée en `localStorage`, jamais ailleurs). Tant qu'aucune
+Client (**`temps-reel.js`**) : le panneau « Mode en ligne » (dans « Plus ») permet de
+coller l'URL du Worker déployé (stockée en `localStorage`, jamais ailleurs). La
+politique de sécurité de la page n'autorisait d'abord que `connect-src 'self'` : le
+navigateur bloquait donc tout appel au Worker, et le panneau disait « injoignable »
+quoi qu'on fasse. Elle autorise maintenant `https://*.workers.dev`, et le panneau
+refuse à la saisie toute autre adresse (un domaine personnalisé devra être ajouté à
+la directive). Tant qu'aucune
 URL n'est configurée — ou que le Worker ne répond pas dans les 4 s (`AbortController`)
 — l'app se comporte **exactement** comme en phase 6 : uniquement les horaires
 théoriques déjà calculés par `transports.js`. Quand une réponse arrive à temps, elle
@@ -220,7 +250,17 @@ Faute de `shapes.txt`, `build/traces.py` reconstruit la géométrie depuis les
 3. élimination des variantes redondantes — les deux sens se superposent — par
    couverture spatiale, en conservant les antennes.
 
-Résultat : 57 polylignes, 5 455 points, **110 Ko** pour les 48 lignes. Les tracés
+Depuis décembre 2026 le GTFS CTS fournit `shapes.txt` (203 tracés). Les tracés OSM
+sont conservés pour l'instant : passer aux tracés officiels est une évolution
+possible, pas une correction.
+
+**Piège, décembre 2026.** `traces.py` lisait les couleurs dans `cts-reseau.json`,
+fichier supprimé à la réunion des réseaux (§ 4). Ne le trouvant pas, il peignait
+tous les tracés en gris, avec un simple message. Personne ne l'a vu, les tracés
+n'ayant pas été régénérés entre-temps. Il lit maintenant `reseau.json`, s'arrête
+s'il manque, et `verifie.py` contrôle que chaque tracé porte la couleur de sa ligne.
+
+Résultat (premier relevé) : 57 polylignes, 5 455 points, **110 Ko** pour les 48 lignes. Les tracés
 suivent les voies réelles, ce qui est très supérieur à des segments droits entre arrêts.
 Seules les 2 lignes de substitution temporaires n'ont pas de tracé (absentes d'OSM).
 
@@ -332,7 +372,7 @@ sources croisées : plutôt que d'en inventer un, la fiche affiche seulement un 
 vers l'établissement.
 
 Le badge **« Ouvert / Fermé / Horaires à vérifier »** est calculé côté client
-(`musees.js`) sur un sous-ensemble volontairement restreint de la syntaxe
+(`horaires.js` depuis décembre 2026, d'abord dans `musees.js`) sur un sous-ensemble volontairement restreint de la syntaxe
 `opening_hours` (jours, plages horaires, `PH`, `24/7`) ; dès qu'une règle en sort
 (mois, n-ième dimanche, vacances scolaires `SH`, commentaire entre guillemets), le
 calcul renonce et affiche l'horaire brut plutôt que d'annoncer un état faux. Inclut
@@ -451,6 +491,36 @@ l'horaire d'un bureau de poste) :
    avant, par prudence. Passé de 840/920 à 893/921 lieux résumés sur ce seul
    correctif ; 1003/1030 (97 %) au final avec pharmacies et épiceries bio incluses.
 
+**Quatrième défaut, trouvé par l'audit de décembre 2026 : les règles s'additionnaient.**
+Dans la syntaxe OSM, une règle séparée par « ; » *remplace* les précédentes pour les
+jours qu'elle vise (`Mo-Sa 09:30-00:00; We 13:30-00:00` : le mercredi, seulement à
+partir de 13 h 30) ; seule une règle introduite par une virgule s'ajoute. L'analyseur
+additionnait tout et annonçait ouvert un lieu encore fermé (35 lieux concernés). Mais
+appliquer la norme à la lettre serait faux dans l'autre sens : beaucoup de fiches
+écrivent `Mo-Sa 12:00-14:30; Tu-Th 19:00-22:00` pour dire « midi *et* soir ». La
+règle retenue (`Horaires.intervalles`) :
+
+- la nouvelle règle recouvre en partie les horaires déjà posés pour ce jour : elle
+  les corrige, on remplace — la norme et l'intention concordent ;
+- elle porte sur un tout autre moment de la journée : la norme dit « remplace », le
+  bon sens dit « ajoute » — on ne conclut pas, la fiche affiche « Horaires à
+  vérifier » et le résumé règle par règle, qui reste exact ;
+- une règle plus précise (jours fériés, ou mois quand la précédente n'en a pas)
+  remplace toujours.
+
+Résultat sur les 1 052 lieux à horaires : 17 passent à « à vérifier » certains jours,
+aucun n'est plus annoncé ouvert à tort par addition. Dans le même mouvement : plus
+d'expression régulière à « lookbehind » (les Safari d'avant 16.4 refusaient de les
+compiler, toute fiche à horaires échouait) ; jours fériés du Bade-Wurtemberg pour
+les lieux situés en Allemagne (champ `pays: "DE"`, posé par le build d'après le
+tracé de la frontière relevé dans OSM — le Rhin n'est pas un méridien, et tous les
+miroirs Overpass ne servent pas les requêtes « par pays »).
+
+**Liens de sites web.** Trois fiches OSM portaient une adresse sans protocole
+(`www.…`) ou amputée (`https//…`) : dans l'appli, un lien relatif, donc cassé.
+`build/commerces.py` répare l'évident, écarte et signale le reste ; côté client,
+`Outils.lienExterne` ne crée un lien que pour une adresse `http(s)`.
+
 **Corrections manuelles ponctuelles** (`EXCLUS_MANUELLEMENT`/`CORRECTIFS_HORAIRES`
 dans `build/commerces.py`, appliquées après le fetch Overpass et documentées en
 commentaire — pas de modification silencieuse du jeu de données) : un doublon exact
@@ -491,50 +561,82 @@ retoucher le style de base pour un effet secondaire mineur.
 - Couche dédiée (`poi-points` / `poi-noms`), même construction que la couche musées,
   couleur par catégorie via une expression `match`, filtrable par catégorie (chips dans
   le panneau liste, `setFilter` avec `["in", ["get", "categorie"], [...]]`).
-- Non fait à cette phase (écarté comme relevant du bonus, pas du cœur de la phase) : la
+- Décembre 2026 : les POI sont dans la recherche principale (type « mon lieu ») —
+  l'index sait désormais remplacer les entrées d'une source
+  (`Carte.definirEntreesRecherche`) ; un bouton « Ajouter un lieu ici » pose un POI
+  au centre de la carte (l'appui long n'était annoncé nulle part) ; l'import est
+  validé champ par champ (`Poi.trierImport` : coordonnées finies et dans l'emprise,
+  note de 1 à 5, textes bornés, 2 000 lieux au plus, doublons ignorés) et rend
+  compte de ce qu'il a écarté.
+- Non fait (écarté comme relevant du bonus, pas du cœur de la phase) : la
   case « afficher les POI OSM » (restaurants/bars/cinémas déjà présents comme POI
-  vectoriels dans les tuiles Protomaps) et l'intégration des POI perso à la recherche
-  principale — celle-ci ne gère aujourd'hui que l'ajout d'entrées, jamais leur retrait,
-  ce qui aurait exigé de retravailler `app.js` pour un gain marginal (les POI se
-  retrouvent déjà via le panneau « Mes POI »).
+  vectoriels dans les tuiles Protomaps).
 
 ---
 
-## 7. PWA et stratégie hors ligne — *réalisé*
+## 7. PWA et stratégie hors ligne — *réalisé, refait en décembre 2026*
 
 - `manifest.webmanifest` + icônes (`build/icones.py`, silhouette de flèche gothique sur
   fond bleu d'accent — générées, pas dessinées à la main) → installable (TWA Play Store
   resterait possible ensuite, comme france-departements).
 - **Service worker (`sw.js`)**, deux caches distincts :
-  - `strasbourg-app-<build>` : app shell, styles, glyphes, sprites, icônes, JSON de
-    données, photos de musées — 814 fichiers précachés à l'installation, listés par
-    `build/manifeste.py` (écrire cette liste à la main était impraticable : 769 fichiers
-    de glyphes). Stratégie *réseau d'abord, cache en secours* pour le code et les JSON
-    (légers, mis à jour à chaque build), *cache d'abord* pour `lib/`, `assets/`,
-    `icons/`, `img/` (lourds, statiques). Anciennes versions du cache purgées à l'activation.
+  - `strasbourg-app-<build>` : app shell, styles, polices utiles, sprites, icônes, JSON
+    de données, photos de musées — 64 fichiers et 4,7 Mo précachés à l'installation,
+    listés par `build/manifeste.py`. Stratégie *réseau d'abord, cache en secours* pour
+    le code et les JSON, avec repli sur le cache si le réseau met plus de 3,5 s
+    (connexion mourante) ; *cache d'abord* pour `lib/`, `assets/`, `icons/`, `img/`.
   - `strasbourg-tuiles-v1` : `tiles.pmtiles` (~31 Mo), **jamais précaché** — téléchargé à
-    la demande via le bouton « Carte hors ligne » (`pwa.js`), avec barre de progression
-    (lecture du flux par morceaux, `ReadableStream`). Un petit marqueur JSON
-    (`data/tiles-version.json`, copie de la section `tuiles` de `version.json`) est stocké
-    à côté pour détecter une carte périmée au prochain chargement en ligne.
-- **Astuce Range sur PMTiles, la vraie difficulté de cette phase** : le Cache Storage ne
-  sait pas satisfaire une requête Range sur une entrée mise en cache. Solution : au
-  premier accès, `sw.js` charge le blob complet en mémoire (`ArrayBuffer`, variable de
-  module) une seule fois, puis découpe lui-même chaque plage demandée — pmtiles.js émet
-  des dizaines de petites requêtes Range par session de navigation sur la carte, et
-  re-décoder les 31 Mo à chaque fois serait inutilisable. La page prévient le SW par
-  `postMessage` après avoir installé/supprimé la carte pour invalider ce cache mémoire.
-- Testé en conditions réelles : app complète (carte, recherche, réseau CTS+SNCF, fiches)
-  fonctionnelle serveur de développement **coupé**, y compris la recherche croisée
-  rues/arrêts qui dépend de deux JSON distincts chargés depuis le cache.
+    la demande depuis le panneau « Carte hors ligne » (`pwa.js`), avec barre de
+    progression. Un petit marqueur JSON (`data/tiles-version.json`, copie de la section
+    `tuiles` de `version.json`) est stocké à côté pour détecter une carte périmée.
+- **Astuce Range sur PMTiles** : le Cache Storage ne sait pas satisfaire une requête
+  Range sur une entrée mise en cache. `sw.js` garde une poignée (`Blob`) vers l'entrée
+  et découpe lui-même chaque plage demandée par `blob.slice()`. La première version
+  chargeait les 31 Mo en mémoire (`ArrayBuffer`) ; un Blob se lit à la demande.
 - **Piège CSP découvert ici** : `worker-src blob:` (sans `'self'`) bloque
-  l'**enregistrement** du service worker lui-même — l'enregistrement d'un service worker
-  est gouverné par `worker-src`, qui ne retombe pas sur `script-src` dès qu'il est
-  présent. Corrigé en `worker-src 'self' blob:; child-src 'self' blob:;`. Le piège
-  « MapLibre exige `worker-src blob:` » (projet templiers) n'était donc que la moitié du
-  problème pour une PWA installable.
-- Non fait à cette phase : bannière d'installation « Ajouter à l'écran d'accueil »
-  personnalisée — l'icône native du navigateur suffit, comme sur les autres projets.
+  l'**enregistrement** du service worker lui-même — corrigé en
+  `worker-src 'self' blob:; child-src 'self' blob:;`.
+
+**Quatre défauts de la première version, corrigés en décembre 2026** (tous reproduits
+par `tests/e2e/hors-ligne.test.mjs`, serveur coupé et service worker arrêté) :
+
+1. *L'appli ne se rouvrait pas hors ligne.* Le nom du cache était une variable
+   globale fixée pendant `install`. Or le navigateur arrête un service worker inactif
+   après quelques dizaines de secondes et le relance sans rejouer `install` : le nom
+   retombait sur `strasbourg-app`, cache vide. Le défaut était masqué parce que ce
+   cache parasite se remplissait au fil des visites en ligne. **Règle : aucune
+   information nécessaire en variable globale dans un service worker.** Le numéro de
+   build est une constante de `sw.js`, écrite par `manifeste.py`.
+2. *Les mises à jour ne partaient jamais.* Le navigateur ne réinstalle un service
+   worker que si le fichier `sw.js` change d'un octet ; il était resté identique du
+   26 juillet à décembre alors que la liste de précache changeait. La constante
+   `BUILD` règle les deux défauts à la fois : elle change à chaque build. La nouvelle
+   version s'installe en arrière-plan puis **attend** : la page affiche « Nouvelle
+   version disponible — Recharger », et c'est ce clic qui la fait activer
+   (`skipWaiting` sur message). Basculer d'office servirait de nouvelles données à un
+   code déjà chargé.
+3. *« Mettre à jour la carte » ré-enregistrait l'ancienne carte* : le téléchargement
+   passait par le service worker, qui répondait avec sa propre copie. La requête porte
+   maintenant un paramètre `telechargement` que le service worker laisse passer.
+4. *14,9 Mo et 816 fichiers à la première visite*, dont 11 Mo de polices (trois
+   graisses × 256 plages Unicode). `build/polices.py` lit le fond de carte (PMTiles et
+   tuiles vectorielles décodés en Python pur, 2 300 tuiles en cinq secondes) et relève
+   les caractères des seules propriétés que le style affiche : quatre plages
+   suffisent, soit 13 fichiers et 0,8 Mo. **Aucun fichier n'est supprimé du serveur** :
+   une autre plage (nom en cyrillique saisi dans un POI…) se charge à la demande ;
+   sans réseau, le service worker répond par une plage vide plutôt que par une
+   erreur, qui ferait échouer toutes les étiquettes de la tuile.
+
+Le numéro de build est une **empreinte du contenu** des fichiers listés
+(`AAAA-MM-JJ.<8 hex>`) : relancer `manifeste.py` sans rien changer ne modifie rien.
+
+Stockage : `navigator.storage.persist()` est demandé à l'installation de la carte ;
+le panneau affiche la place utilisée et, sur iPhone hors écran d'accueil, prévient
+que Safari efface les données d'un site après sept jours sans visite. **Non vérifié
+sur un iPhone réel.**
+
+Non fait : bannière d'installation « Ajouter à l'écran d'accueil » personnalisée —
+l'icône native du navigateur suffit.
 
 ---
 
@@ -548,17 +650,29 @@ build/
   reseau.py         # GTFS CTS + SNCF → reseau / courses / cts-tarifs.json (unifiés)    [fait]
   traces.py         # relations OSM → cts-traces.geojson (pas de shapes.txt au GTFS)    [fait]
   musees.py         # OSM + lieux_culture + Commons → musees.json + img/musees/*.webp   [fait]
+  commerces.py      # OSM → commerces.json (horaires, site, description, pays)          [fait]
+  tuiles.py         # dernier build Protomaps → tiles.pmtiles (via pmtiles.exe)         [fait]
+  polices.py        # lit les tuiles → plages de polices réellement affichées           [fait]
+  version.py        # chaque script écrit sa section de data/version.json               [fait]
   verifie.py        # contrôles : index croisés, décodage, couverture, non-régression  [fait]
   serveur.py        # serveur de développement gérant les requêtes Range (PMTiles)      [fait]
   pmtiles.exe       # extraction des tuiles depuis build.protomaps.com                  [fait]
   icones.py         # Pillow → icons/icon-*.png (flèche gothique, sans image source)    [fait]
-  manifeste.py      # énumère l'app shell → data/precache.json (précache du SW)         [fait]
+  manifeste.py      # liste de précache + numéro de build (precache.json, sw.js)        [fait]
   cache/            # GTFS, réponses Overpass, jeu lieux_culture (non versionné)
 
 worker/             # proxy Cloudflare (mode en ligne, phase 7)
   index.js          # /cts/passages /cts/perturbations /sncf/passages, tokens en secrets [fait]
   wrangler.toml      #                                                                   [fait]
   README.md         # obtention des tokens, déploiement, ce qui reste à vérifier         [fait]
+```
+
+```
+tests/              # outils de développement, jamais chargés par l'appli (§ 12)
+  unitaires/        # node --test : horaires, calendriers, itinéraires, codec, POI
+  python/           # unittest : structure des GTFS, validité, liens
+  e2e/              # Playwright : parcours, hors-ligne, accessibilité (axe)
+  lighthouse.mjs    # mesure Lighthouse reproductible
 ```
 
 Pas d'`expositions.py` : aucune source ouverte trouvée pour l'agenda des expositions
@@ -575,11 +689,15 @@ de Mo en entrée mais ne sont **jamais** livrés au client tels quels.
 ```
 strasbourg-eurometropole/
   index.html            # app complète (une page, fiche en panneau bas)      [fait]
+  outils.js             # outils partagés : éléments, liens sûrs, contraste…    [fait]
   app.js                # socle carte, thèmes, 3D, recherche (namespace Carte) [fait]
   reseau.js             # données CTS+SNCF décodées, calendriers, connexions   [fait]
   transports.js         # couches carte, fiche arrêt, passages, tarifs         [fait]
   itineraires.js        # moteur CSA et panneau d'itinéraire                   [fait]
-  musees.js             # couche carte, horaires calculés, fiches, photos      [fait]
+  horaires.js           # horaires d'ouverture OSM : état et résumé            [fait]
+  musees.js             # couche carte, liste, fiches, photos                  [fait]
+  commerces.js          # fiches des commerces, marqueurs pharmacies et bio    [fait]
+  apropos.js            # panneaux « Plus » et « À propos », validité          [fait]
   pwa.js                # enregistrement SW, téléchargement carte + progression [fait]
   sw.js                 # service worker : précache app shell, cache tuiles    [fait]
   poi.js                 # POI perso : IndexedDB, formulaire, couche filtrable  [fait]
@@ -598,7 +716,7 @@ strasbourg-eurometropole/
     cts-tarifs.json     # 3 Ko                                            [fait]
     musees.json         # 23 Ko, 33 lieux                                 [fait]
     version.json        # provenance et millésime de chaque jeu           [fait]
-    precache.json        # liste des 814 fichiers de l'app shell (SW)     [fait]
+    precache.json        # liste des fichiers précachés et numéro de build [fait]
     expositions.json                                       # phase 7
   img/musees/*.webp     # 0,9 Mo, 12 photos créditées                     [fait]
   build/                # pipeline Python (non servi)
@@ -664,7 +782,7 @@ Chaque phase livre une app utilisable ; le temps réel arrive volontairement en 
 | Taille tuiles zoom 17 | > 100 Mo si zoom max trop généreux | Zoom 16 partout + 17 sur l'ellipse centre-ville seulement |
 | Licences | GTFS CTS/SNCF (ODbL/licence ouverte), OSM (ODbL) | Page « À propos » avec attributions (obligatoire) |
 | iOS Safari | Quota Cache Storage plus strict | Tester ; PMTiles < 60 Mo passe bien |
-| **Péremption du GTFS** | Les horaires embarqués expirent (actuellement 17/01/2027) | `verifie.py` alerte à moins de 21 jours ; en ligne, proposer la mise à jour (§ 7) |
+| **Péremption du GTFS** | Les horaires embarqués expirent (CTS 09/06/2027, SNCF 31/05/2027) — et peuvent être faux avant, si un service de remplacement n'était pas encore publié | L'appli affiche la période et prévient 14 jours avant (§ 3.1, § 12) ; `verifie.py` contrôle les jours sans course ; régénérer à chaque changement d'horaires |
 | **Perturbations et travaux** | Le GTFS théorique ne dit pas *pourquoi* un arrêt n'est plus desservi | L'API SIRI `general-message` (phase 7) fournit les infos trafic ; hors ligne, la fiche reste factuelle |
 
 ### Enseignements techniques des phases 1 à 4
@@ -744,3 +862,100 @@ Chaque phase livre une app utilisable ; le temps réel arrive volontairement en 
   ici) : un petit script (`build/manifeste.py`) qui énumère les dossiers concernés à
   chaque build et écrit `data/precache.json` est plus fiable qu'une liste figée dans
   `sw.js`.
+- **Un service worker n'a pas de mémoire.** Il est arrêté et relancé sans prévenir :
+  tout ce qui n'est ni une constante du fichier ni relu d'un cache est perdu. Le
+  tester suppose de l'arrêter exprès (`ServiceWorker.stopAllWorkers`) et de couper
+  vraiment le serveur — l'option « hors ligne » du navigateur ne suffit pas.
+- **Un fichier qui ne change pas ne se met pas à jour** : le navigateur compare
+  `sw.js` octet par octet. Un numéro de build écrit dedans à chaque build est le
+  moyen le plus simple de déclencher la mise à jour.
+- **L'attribut `hidden` perd contre n'importe quel `display`** écrit dans la feuille
+  de style : `#fiche { display: flex }` laissait un panneau vide à l'écran.
+  `[hidden] { display: none !important }` en tête de feuille.
+- **Les écouteurs par couche de MapLibre survivent au changement de style.** Les
+  poser dans la fonction qui rejoue les couches les empile : une fois pour toutes,
+  à l'initialisation.
+- **Ne pas compter sur « styledata » depuis un module chargé plus tard** : sans
+  `defer`, le navigateur rend la main entre deux scripts, et l'événement peut passer
+  avant que le module n'écoute. Un seul écouteur, posé là où la carte est créée.
+- **« La colonne existe » ne dit rien de son contenu** : choisir un traitement sur
+  les valeurs, et refuser d'écrire un résultat vide.
+- **Une date de fin de validité ne garantit pas les jours d'avant** : contrôler la
+  desserte jour par jour.
+- **Un script qui retombe sur une valeur par défaut doit s'arrêter**, pas afficher
+  un message que personne ne lira (tracés gris, § 3.5).
+
+---
+
+## 12. Audit de décembre 2026
+
+Rapport complet, preuves et captures avant/après : `docs/audit-2026-12.md`. Onze
+lots, livrés sur la branche `audit-2026-12`.
+
+**Ce qui a été fait, et pourquoi.**
+
+| Lot | Contenu | Raison |
+|---|---|---|
+| 0 | Tests sans build (`tests/`) | Plusieurs bugs avaient été trouvés à la main ; aucun filet |
+| 1 | Horaires CTS et SNCF régénérés, pipeline réparé | Plus aucun train depuis le 13/12, trams absents depuis le 23/11 |
+| 2 | Service worker et carte hors ligne refaits (§ 7) | L'appli ne se rouvrait pas hors ligne |
+| 3 | Panneau vide, écouteurs en double, thème, CSP | Défauts visibles, corrections courtes |
+| 4 | Période de validité affichée, « À propos et données » | Rien ne prévenait l'utilisateur d'une donnée périmée |
+| 5 | Interface au pouce | 5 lignes de chips à 360 px, cibles de 29 px |
+| 6 | Contraste, noms, clavier | Contraste de 2,7 en sombre, boutons sans nom |
+| 7 | Poids de la première visite, scripts différés | 14,9 Mo au premier passage |
+| 8 | Données OSM et fond de carte de décembre | Cinq mois d'âge |
+| 9 | Horaires d'ouverture (§ 5.1), jours fériés à Kehl | Lieux annoncés ouverts à tort |
+| 10 | Doublons de code, import de POI, documentation | Entretien |
+
+**Interface (lots 5 et 6).** La barre tient en deux lignes de 44 px : la recherche
+sur toute la largeur avec un bouton « ⋯ Plus », puis quatre rubriques sur une seule
+ligne défilante (Itinéraire, Musées, Lignes, Mes POI). Tarifs, carte hors ligne,
+mode en ligne, thème et « À propos » sont dans « Plus ». Les boutons réseau et 3D
+sont des contrôles MapLibre, dans la colonne de droite, tous agrandis à 44 px. La
+barre précède la carte dans le document pour que la tabulation commence par la
+recherche. Mesuré à 360 px : barre de 106 px au lieu de 223.
+
+- Fiche arrêt : avertissement de validité, **prochains passages**, actions, puis
+  « Lignes et directions » repliées. Une ligne par destination, heures dessous.
+- Itinéraire : départ « Ma position » repris sans geste quand l'accès est déjà
+  accordé (jamais de demande d'autorisation spontanée), calcul lancé dès que
+  départ et arrivée sont connus.
+- Recherche et champs d'itinéraire partagent un champ à suggestions au modèle
+  « combobox » (`Carte.brancherRecherche`).
+- Le focus va au titre du panneau à l'ouverture et revient au bouton à la
+  fermeture — jamais à un champ de saisie, qui ferait surgir le clavier.
+- Couleur de texte des badges recalculée (`Outils.texteLisible`) quand la paire
+  livrée par le GTFS n'atteint pas 4,5 de contraste.
+
+**Écarts par rapport au plan de l'audit.**
+
+- Les lots 4, 5 et 6 touchent les mêmes écrans : un seul commit.
+- `horaires.js` (lot 9) et la validation de l'import (lot 10) ont été faits avec les
+  lots 4 à 6, qui en dépendaient.
+- Parcours partiels des lignes (constat D6) : disparus avec les données de décembre
+  — c'était un effet des travaux d'été. Restent les lignes 10 et 18, qui sont
+  réellement des boucles ou des parcours interrompus. Aucun code changé.
+- Le pays d'un lieu vient du tracé de la frontière, pas d'une requête « par pays »
+  (refusée par un miroir Overpass).
+- La couche « Marché de Noël » et la régénération automatique ne sont pas faites :
+  nouvelle source de données et action sur le compte GitHub, à décider.
+
+**Mesures avant / après** (détail dans le rapport) : précache 816 fichiers et 14,9 Mo
+→ 64 fichiers et 4,7 Mo ; axe sur quinze panneaux et deux thèmes : zéro défaut.
+Lighthouse mobile en local, trois passes de chaque version dans les mêmes
+conditions : performance 27 → 27 (aucune dégradation), accessibilité 100 → 100,
+chargement complet observé 1,7–2,0 s → 0,7–0,8 s, poids de la page 2 903 → 1 510 Kio.
+
+**Piège de mesure.** Le score de performance local ne vaut que pour comparer deux
+versions : le serveur de développement ne compresse rien, et Lighthouse *simule*
+le premier affichage (7 à 8 s) alors qu'il est *observé* vers 0,5 s. Une passe
+isolée a donné 67 par hasard d'ordonnancement ; il faut toujours plusieurs passes
+de chaque version. Le chiffre qui compte est celui du site publié (69 avant
+l'audit), à refaire après la mise en ligne : `node tests/lighthouse.mjs <adresse>`.
+Essayé puis retiré : lancer les scripts après le premier affichage n'apportait
+rien de mesurable — le navigateur dessine déjà la barre avant de les exécuter.
+
+**Ce qui reste non vérifié** : le comportement sur un iPhone réel (stockage, mémoire
+du service worker) ; le Worker du mode en ligne, faute de tokens ; le score
+Lighthouse du site publié, tant que la branche n'est pas en ligne.

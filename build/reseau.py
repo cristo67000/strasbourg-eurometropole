@@ -44,6 +44,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import codec
+import overpass
 import version
 
 RACINE = Path(__file__).resolve().parent.parent
@@ -53,10 +54,11 @@ CACHE = Path(__file__).resolve().parent / "cache"
 URL_CTS = "https://opendata.cts-strasbourg.eu/google_transit.zip"
 URL_SNCF = "https://eu.ftp.opendatasoft.com/sncf/plandata/Export_OpenData_SNCF_GTFS_NewTripId.zip"
 
-# Zone retenue pour les gares (sud, ouest, nord, est). Identique à l'emprise
-# des tuiles : une gare hors carte n'aurait aucun sens à l'écran. Les gares
-# écartées restent nommées comme destinations de train (Obernai, Sélestat…).
-BBOX = (48.40, 7.50, 48.70, 7.92)
+# Zone retenue pour les gares (sud, ouest, nord, est) : l'emprise des tuiles,
+# définie une seule fois dans overpass.py — une gare hors carte n'aurait aucun
+# sens à l'écran. Les gares écartées restent nommées comme destinations de
+# train (Obernai, Sélestat…).
+BBOX = overpass.BBOX
 
 FUSION_KM = 0.4          # arrêts homonymes plus proches -> une seule station
 SEUIL_PARCOURS = 0.05    # part des courses d'une ligne pour afficher un parcours

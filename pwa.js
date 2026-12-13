@@ -276,9 +276,8 @@ var Pwa = (function () {
   }
 
   function initialiser() {
+    // le panneau « Carte hors ligne » s'ouvre depuis le panneau « Plus »
     enregistrerServiceWorker();
-    var chip = document.getElementById("chip-horsligne");
-    if (chip) chip.addEventListener("click", ouvrirPanneau);
   }
 
   return {

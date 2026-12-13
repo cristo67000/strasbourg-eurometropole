@@ -23,7 +23,7 @@
  * worker par le navigateur. Sans lui, les mises à jour ne partaient jamais.
  */
 
-const BUILD = '2026-12-13.082fe605'; // écrit par build/manifeste.py — ne pas modifier à la main
+const BUILD = '2026-12-13.fe36c339'; // écrit par build/manifeste.py — ne pas modifier à la main
 const APP_CACHE = 'strasbourg-app-' + BUILD;
 const TILES_CACHE = 'strasbourg-tuiles-v1';
 const CLE_TUILES = 'data/tiles.pmtiles';
