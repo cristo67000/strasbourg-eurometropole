@@ -67,3 +67,14 @@ test('codec : ce que Python encode, le JavaScript le décode', () => {
   assert.deepEqual(plat(R.motifs()[0].courses[0].bases), [480, 500, 1530]);
   assert.deepEqual(plat(R.motifs()[0].stations), [0, 1, 2]);
 });
+
+test('D4 — état de validité des horaires : avant, ok, bientôt, périmé', () => {
+  const etat = (d) => { const e = R.etatValidite('CTS', d); return [e.etat, e.jours]; };
+  assert.deepEqual(etat(new Date(2027, 0, 1, 10)), ['avant', 30]);
+  assert.deepEqual(etat(le(10)), ['ok', 21]);
+  assert.deepEqual(etat(le(17, 23, 59)), ['bientot', 14]);
+  assert.deepEqual(etat(le(31, 8)), ['bientot', 0]);
+  assert.deepEqual(etat(new Date(2027, 1, 1, 0, 5)), ['perime', -1]);
+  assert.equal(R.etatValidite('SNCF', le(10)), null, 'réseau sans période connue');
+  assert.deepEqual(plat(R.validites(le(10)).map((v) => v.agence)), ['CTS']);
+});

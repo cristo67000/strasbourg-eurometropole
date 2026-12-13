@@ -12,7 +12,7 @@
      ajoute sa propre couche de marqueurs, comme musees.js pour les musées.
 
    Dans les deux cas, même détail (OpenStreetMap) et même fiche. Horaires
-   délégués à Musees.etatOuverture/resume, chargé avant ce script. */
+   interprétés par horaires.js, chargé avant ce script. */
 "use strict";
 
 var Commerces = (function () {
@@ -136,24 +136,6 @@ var Commerces = (function () {
     return meilleur;
   }
 
-  function ligneEtatOuverture(horaires) {
-    var etat = Musees.etatOuverture(horaires, new Date());
-    var ligne = document.createElement("div");
-    ligne.className = "ligne-etat";
-    var pastille = document.createElement("span");
-    pastille.className = "pastille " + etat.etat;
-    pastille.textContent = etat.etat === "ouvert" ? "Ouvert"
-      : etat.etat === "ferme" ? "Fermé" : "Horaires à vérifier";
-    ligne.appendChild(pastille);
-    if (etat.texte) {
-      var detail = document.createElement("span");
-      detail.className = "detail-etat";
-      detail.textContent = etat.texte;
-      ligne.appendChild(detail);
-    }
-    return ligne;
-  }
-
   function ouvrirFiche(lieu) {
     var corps = Transports.ouvrirFiche(lieu.nom, LIBELLES[lieu.categorie] || "");
 
@@ -165,30 +147,11 @@ var Commerces = (function () {
     }
 
     if (lieu.horaires) {
-      corps.appendChild(ligneEtatOuverture(lieu.horaires));
-      var lignes = Musees.resume(lieu.horaires);
-      if (lignes) {
-        var ul = document.createElement("ul");
-        ul.className = "horaires-resume";
-        lignes.forEach(function (texte) {
-          var li = document.createElement("li");
-          li.textContent = texte;
-          ul.appendChild(li);
-        });
-        corps.appendChild(ul);
-      } else {
-        // syntaxe hors du sous-ensemble reconnu (mois, vacances scolaires…) :
-        // l'horaire brut reste affiché plutôt que de ne rien montrer
-        var brut = document.createElement("p");
-        brut.className = "horaires-bruts";
-        brut.textContent = lieu.horaires;
-        corps.appendChild(brut);
-      }
+      Outils.blocHoraires(lieu.horaires, lieu.pays).elements.forEach(function (e) {
+        corps.appendChild(e);
+      });
     } else {
-      var pasHoraire = document.createElement("p");
-      pasHoraire.className = "note";
-      pasHoraire.textContent = "Horaires non renseignés dans OpenStreetMap.";
-      corps.appendChild(pasHoraire);
+      corps.appendChild(Outils.el("p", "note", "Horaires non renseignés dans OpenStreetMap."));
     }
 
     var lienSite = Outils.lienExterne(lieu.site, "Site internet");
@@ -212,7 +175,7 @@ var Commerces = (function () {
 
     var source = document.createElement("p");
     source.className = "note";
-    source.textContent = "Données OpenStreetMap relevées le " + donnees.releve +
+    source.textContent = "Données OpenStreetMap relevées le " + Outils.dateLisible(donnees.releve) +
       ". Aucun tarif ni menu n'est publié ici : vérifier auprès de l'établissement.";
     corps.appendChild(source);
   }

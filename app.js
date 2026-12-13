@@ -112,7 +112,20 @@ var Carte = (function () {
     minZoom: 8,
     maxZoom: 19,
     maxBounds: LIMITES,
-    attributionControl: { compact: true }
+    attributionControl: { compact: true },
+    // noms lus par les lecteurs d'écran : MapLibre les livre en anglais
+    locale: {
+      "AttributionControl.ToggleAttribution": "Afficher ou masquer les crédits de la carte",
+      "AttributionControl.MapFeedback": "Signaler une erreur sur la carte",
+      "GeolocateControl.FindMyLocation": "Afficher ma position",
+      "GeolocateControl.LocationNotAvailable": "Position indisponible",
+      "NavigationControl.ResetBearing": "Remettre le nord en haut",
+      "NavigationControl.ZoomIn": "Zoomer",
+      "NavigationControl.ZoomOut": "Dézoomer",
+      "Map.Title": "Carte",
+      "ScaleControl.Meters": "m",
+      "ScaleControl.Kilometers": "km"
+    }
   });
 
   /* Couches propres à l'appli (arrêts, musées, POI…). Un changement de thème
@@ -141,12 +154,46 @@ var Carte = (function () {
     if (stylePret) rejouer(f);
   }
 
+  // ---------- contrôles (colonne de droite, sous la barre) ----------
   carte.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
-  carte.addControl(new maplibregl.GeolocateControl({
+
+  /* La position ne quitte jamais l'appareil. On retient la dernière connue
+     pour proposer « Ma position » comme départ d'itinéraire sans redemander. */
+  var dernierePosition = null;
+  var controlePosition = new maplibregl.GeolocateControl({
     positionOptions: { enableHighAccuracy: true },
     trackUserLocation: true,
     showUserHeading: true
-  }), "top-right");
+  });
+  controlePosition.on("geolocate", function (pos) {
+    dernierePosition = { lat: pos.coords.latitude, lon: pos.coords.longitude, quand: Date.now() };
+  });
+  carte.addControl(controlePosition, "top-right");
+
+  /* Boutons de l'appli rangés avec ceux de la carte : sur un écran de 360 px,
+     ils occupaient la moitié de la ligne de recherche. Le changement de thème,
+     qu'on règle une fois, est dans le panneau « Plus ». */
+  function groupeBoutons(boutons) {
+    return {
+      onAdd: function () {
+        this.racine = Outils.el("div", "maplibregl-ctrl maplibregl-ctrl-group");
+        boutons.forEach(function (b) { this.racine.appendChild(b); }, this);
+        return this.racine;
+      },
+      onRemove: function () { this.racine.remove(); }
+    };
+  }
+
+  var btnReseau = Outils.bouton("🚋", "bouton-carte");
+  btnReseau.id = "btn-transports";
+  btnReseau.setAttribute("aria-label", "Afficher ou masquer le réseau de transport sur la carte");
+  btnReseau.setAttribute("aria-pressed", "true");
+  var btn3D = Outils.bouton("3D", "bouton-carte");
+  btn3D.id = "btn-3d";
+  btn3D.setAttribute("aria-label", "Vue en relief des bâtiments");
+  btn3D.setAttribute("aria-pressed", "false");
+  carte.addControl(groupeBoutons([btnReseau, btn3D]), "top-right");
+
   carte.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
 
   /* Le style de Protomaps référence quelques pictogrammes absents du jeu de
@@ -158,10 +205,7 @@ var Carte = (function () {
     }
   });
 
-  // ---------- Boutons ----------
-  var btnTheme = document.getElementById("btn-theme");
-  var btn3D = document.getElementById("btn-3d");
-
+  // ---------- thème et relief ----------
   function changerTheme(nouveau) {
     if (nouveau === theme) return;
     theme = nouveau;
@@ -174,7 +218,11 @@ var Carte = (function () {
     try { localStorage.setItem(CLE_THEME, theme); } catch (e) { /* stockage refusé */ }
   }
 
-  btnTheme.addEventListener("click", basculerTheme);
+  /* Revenir au thème du système après un choix manuel. */
+  function themeAutomatique() {
+    try { localStorage.removeItem(CLE_THEME); } catch (e) { /* stockage refusé */ }
+    changerTheme(systemeSombre.matches ? "sombre" : "clair");
+  }
 
   // le système change de thème (coucher du soleil, réglage) : on suit, sauf
   // si l'utilisateur a choisi lui-même
@@ -194,168 +242,206 @@ var Carte = (function () {
   });
 
   // ---------- Recherche ----------
-  var champ = document.getElementById("champ-recherche");
-  var listeResultats = document.getElementById("resultats");
-  // entrée : [nom, lat, lon, type, contexte, données propres au type]
+  // entrée : [nom, lat, lon, type, contexte, donnée propre au type]
   var indexRues = null;
-  var entreesExternes = [];   // injectées par transports.js (arrêts CTS)
+  var entreesParSource = {};   // arrêts, musées, lieux personnels…
   var index = null;
   var indexNormalise = null;
   var marqueur = null;
-  var selection = -1;
-  var affiches = [];
 
   function normaliser(s) {
-    return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   }
 
   function reconstruireIndex() {
-    index = (indexRues || []).concat(entreesExternes);
+    index = (indexRues || []).slice();
+    Object.keys(entreesParSource).forEach(function (source) {
+      index = index.concat(entreesParSource[source]);
+    });
     indexNormalise = index.map(function (e) { return normaliser(e[0]); });
   }
 
   function chargerIndex() {
     if (indexRues) return Promise.resolve();
     return fetch("data/rues.json")
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (!r.ok) throw new Error("rues.json indisponible");
+        return r.json();
+      })
       .then(function (donnees) {
         indexRues = donnees;
         reconstruireIndex();
       });
   }
 
-  /* Permet à transports.js d'ajouter les arrêts CTS à la recherche. */
-  function ajouterEntreesRecherche(entrees) {
-    entreesExternes = entreesExternes.concat(entrees);
+  /* Remplace les entrées d'une source (« arrets », « musees », « poi »).
+     Remplacer plutôt qu'ajouter : les lieux personnels changent en cours de
+     session, et une entrée supprimée doit disparaître de la recherche. */
+  function definirEntreesRecherche(source, entrees) {
+    entreesParSource[source] = entrees;
     if (indexRues) reconstruireIndex();
   }
 
-  function fermerResultats() {
-    listeResultats.hidden = true;
-    listeResultats.textContent = "";
-    selection = -1;
-    affiches = [];
-  }
+  var PRIORITE = { arret: 0, poi: 0, musee: 1 };
 
-  function allerA(entree) {
-    fermerResultats();
-    champ.value = entree[0];
-    champ.blur();
-
-    // arrêts et musées ouvrent directement leur fiche, sans marqueur
-    if (typeof entree[5] === "number" &&
-        (entree[3] === "arret" || entree[3] === "musee")) {
-      if (marqueur) { marqueur.remove(); marqueur = null; }
-      carte.flyTo({ center: [entree[2], entree[1]], zoom: 16.5 });
-      if (entree[3] === "arret") Transports.ouvrirFicheStation(entree[5]);
-      else Musees.ouvrirFiche(entree[5]);
-      return;
-    }
-
-    if (marqueur) marqueur.remove();
-    marqueur = new maplibregl.Marker({ color: "#1a5fb4" })
-      .setLngLat([entree[2], entree[1]])
-      .addTo(carte);
-    carte.flyTo({ center: [entree[2], entree[1]], zoom: entree[3] === "lieu" ? 14.5 : 16.5 });
-  }
-
-  /* Entrées correspondant à la requête, les plus pertinentes d'abord.
-     L'index doit avoir été chargé (voir chercher()). */
+  /* Entrées correspondant à la requête, les plus pertinentes d'abord. */
   function trouver(requete, maximum) {
     var q = normaliser(requete.trim());
     if (q.length < 2 || !indexNormalise) return [];
-
     var resultats = [];
     for (var i = 0; i < indexNormalise.length && resultats.length < 60; i++) {
       var pos = indexNormalise[i].indexOf(q);
       if (pos !== -1) resultats.push([pos, i]);
     }
-    // priorité aux noms qui commencent par la requête, puis aux arrêts
+    // d'abord les noms qui commencent par la requête, puis arrêts et lieux
+    // personnels avant les rues
     resultats.sort(function (a, b) {
       if (a[0] !== b[0]) return a[0] - b[0];
-      var arretA = index[a[1]][3] === "arret" ? 0 : 1;
-      var arretB = index[b[1]][3] === "arret" ? 0 : 1;
-      return arretA - arretB;
+      var pa = PRIORITE[index[a[1]][3]], pb = PRIORITE[index[b[1]][3]];
+      return (pa === undefined ? 2 : pa) - (pb === undefined ? 2 : pb);
     });
     return resultats.slice(0, maximum).map(function (r) { return index[r[1]]; });
   }
 
-  /* Recherche utilisable par les autres modules (champs d'itinéraire). */
   function chercher(requete, maximum) {
     return chargerIndex().then(function () {
       return trouver(requete, maximum || 8);
     });
   }
 
-  function afficherResultats(requete) {
-    if (normaliser(requete.trim()).length < 2) { fermerResultats(); return; }
-    var resultats = trouver(requete, 9);
+  function libelleType(entree) {
+    if (entree[3] === "arret") return "arrêt " + (entree[4] || "");
+    if (entree[3] === "musee") return "musée";
+    if (entree[3] === "poi") return "mon lieu";
+    if (entree[3] === "lieu") return "localité";
+    return entree[4] || "rue";
+  }
 
-    listeResultats.textContent = "";
-    selection = -1;
-    affiches = [];
+  /* Champ à suggestions, commun à la recherche principale et aux champs
+     « Départ » / « Arrivée » de l'itinéraire (qui n'avaient pas de navigation
+     au clavier). Suit le modèle « combobox » : le focus reste dans le champ,
+     les flèches déplacent une option active annoncée par
+     aria-activedescendant, Entrée la choisit, Échap ferme. */
+  var compteurListes = 0;
 
-    if (resultats.length === 0) {
-      var vide = document.createElement("li");
-      vide.className = "vide";
-      vide.textContent = "Aucun résultat";
-      listeResultats.appendChild(vide);
-    } else {
-      resultats.forEach(function (entree) {
-        affiches.push(entree);
-        var li = document.createElement("li");
-        var nom = document.createElement("span");
-        nom.textContent = entree[0];
-        var type = document.createElement("span");
-        var remarquable = entree[3] === "arret" || entree[3] === "musee";
-        type.className = "type" + (remarquable ? " arret" : "");
-        if (entree[3] === "arret") type.textContent = "arrêt " + (entree[4] || "");
-        else if (entree[3] === "musee") type.textContent = "musée";
-        else if (entree[3] === "lieu") type.textContent = "localité";
-        else type.textContent = entree[4] || "rue";
-        li.appendChild(nom);
-        li.appendChild(type);
-        li.addEventListener("mousedown", function (ev) {
-          ev.preventDefault(); // conserve le focus, évite blur avant le clic
-          allerA(entree);
+  function brancherRecherche(champ, liste, options) {
+    var maximum = options.maximum || 8;
+    var entrees = [];
+    var active = -1;
+    if (!liste.id) liste.id = "suggestions-" + (++compteurListes);
+    liste.setAttribute("role", "listbox");
+    champ.setAttribute("role", "combobox");
+    champ.setAttribute("aria-autocomplete", "list");
+    champ.setAttribute("aria-controls", liste.id);
+    champ.setAttribute("aria-expanded", "false");
+
+    function fermer() {
+      liste.hidden = true;
+      liste.textContent = "";
+      entrees = [];
+      active = -1;
+      champ.setAttribute("aria-expanded", "false");
+      champ.removeAttribute("aria-activedescendant");
+    }
+
+    function choisir(entree) {
+      fermer();
+      champ.value = entree[0];
+      options.surChoix(entree);
+    }
+
+    function activer(i) {
+      var items = liste.querySelectorAll("[role=option]:not([aria-disabled])");
+      if (!items.length) return;
+      if (active >= 0 && items[active]) items[active].classList.remove("actif");
+      active = (i + items.length) % items.length;
+      items[active].classList.add("actif");
+      items[active].scrollIntoView({ block: "nearest" });
+      champ.setAttribute("aria-activedescendant", items[active].id);
+    }
+
+    function afficher() {
+      var requete = champ.value;
+      if (normaliser(requete.trim()).length < 2) { fermer(); return; }
+      chercher(requete, maximum).then(function (resultats) {
+        if (champ.value !== requete) return;        // une frappe plus récente arrive
+        liste.textContent = "";
+        entrees = resultats;
+        active = -1;
+        champ.removeAttribute("aria-activedescendant");
+        if (!resultats.length) {
+          var vide = Outils.el("li", "vide", "Aucun résultat");
+          vide.setAttribute("role", "option");
+          vide.setAttribute("aria-disabled", "true");
+          liste.appendChild(vide);
+        }
+        resultats.forEach(function (entree, i) {
+          var li = Outils.el("li");
+          li.id = liste.id + "-" + i;
+          li.setAttribute("role", "option");
+          li.appendChild(Outils.el("span", null, entree[0]));
+          var remarquable = entree[3] === "arret" || entree[3] === "musee" || entree[3] === "poi";
+          li.appendChild(Outils.el("span", "type" + (remarquable ? " arret" : ""), libelleType(entree)));
+          // garde le focus dans le champ : sans cela, il se ferme avant le clic
+          li.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
+          li.addEventListener("click", function () { choisir(entree); });
+          liste.appendChild(li);
         });
-        listeResultats.appendChild(li);
-      });
+        liste.hidden = false;
+        champ.setAttribute("aria-expanded", "true");
+      }).catch(function () { fermer(); });
     }
-    listeResultats.hidden = false;
+
+    champ.addEventListener("input", afficher);
+    champ.addEventListener("focus", function () {
+      if (champ.value.trim().length >= 2 && options.rouvrirAuFocus) afficher();
+    });
+    champ.addEventListener("blur", function () { setTimeout(fermer, 150); });
+    champ.addEventListener("keydown", function (ev) {
+      if (ev.key === "ArrowDown") { ev.preventDefault(); if (liste.hidden) afficher(); else activer(active + 1); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); activer(active - 1); }
+      else if (ev.key === "Enter") {
+        var cible = active >= 0 ? entrees[active] : entrees[0];
+        if (cible) { ev.preventDefault(); choisir(cible); }
+      } else if (ev.key === "Escape" && !liste.hidden) {
+        ev.stopPropagation();           // ne ferme pas aussi la fiche
+        fermer();
+      }
+    });
+    return { fermer: fermer };
   }
 
-  function majSelection(delta) {
-    var items = listeResultats.querySelectorAll("li:not(.vide)");
-    if (items.length === 0) return;
-    if (selection >= 0) items[selection].classList.remove("actif");
-    selection = (selection + delta + items.length) % items.length;
-    items[selection].classList.add("actif");
-    items[selection].scrollIntoView({ block: "nearest" });
+  function allerA(entree) {
+    var champ = document.getElementById("champ-recherche");
+    champ.blur();
+    if (marqueur) { marqueur.remove(); marqueur = null; }
+
+    // arrêts, musées et lieux personnels ouvrent directement leur fiche
+    if (entree[3] === "arret" || entree[3] === "musee" || entree[3] === "poi") {
+      carte.flyTo({ center: [entree[2], entree[1]], zoom: 16.5 });
+      if (entree[3] === "arret") Transports.ouvrirFicheStation(entree[5]);
+      else if (entree[3] === "musee") Musees.ouvrirFiche(entree[5]);
+      else Poi.ouvrirFiche(entree[5]);
+      return;
+    }
+    marqueur = new maplibregl.Marker({ color: "#1a5fb4" })
+      .setLngLat([entree[2], entree[1]])
+      .addTo(carte);
+    carte.flyTo({ center: [entree[2], entree[1]], zoom: entree[3] === "lieu" ? 14.5 : 16.5 });
   }
 
-  champ.addEventListener("input", function () {
-    chargerIndex().then(function () { afficherResultats(champ.value); });
-  });
-  champ.addEventListener("focus", function () {
-    if (champ.value.trim().length >= 2) {
-      chargerIndex().then(function () { afficherResultats(champ.value); });
-    }
-  });
-  champ.addEventListener("blur", function () {
-    setTimeout(fermerResultats, 150);
-  });
-  champ.addEventListener("keydown", function (ev) {
-    if (ev.key === "ArrowDown") { ev.preventDefault(); majSelection(1); }
-    else if (ev.key === "ArrowUp") { ev.preventDefault(); majSelection(-1); }
-    else if (ev.key === "Enter") {
-      var cible = selection >= 0 ? affiches[selection] : affiches[0];
-      if (cible) allerA(cible);
-    } else if (ev.key === "Escape") {
-      fermerResultats();
-      champ.blur();
-    }
-  });
+  brancherRecherche(
+    document.getElementById("champ-recherche"),
+    document.getElementById("resultats"),
+    { maximum: 9, surChoix: allerA, rouvrirAuFocus: true }
+  );
+
+  /* Position récente (moins de deux minutes) relevée par le bouton de la
+     carte, ou null. */
+  function positionConnue() {
+    if (dernierePosition && Date.now() - dernierePosition.quand < 120000) return dernierePosition;
+    return null;
+  }
 
   return {
     instance: function () { return carte; },
@@ -363,7 +449,11 @@ var Carte = (function () {
     basculerTheme: basculerTheme,
     surStyle: surStyle,
     stylePret: function () { return stylePret; },
-    ajouterEntreesRecherche: ajouterEntreesRecherche,
-    chercher: chercher
+    themeChoisi: themeChoisi,
+    themeAutomatique: themeAutomatique,
+    definirEntreesRecherche: definirEntreesRecherche,
+    brancherRecherche: brancherRecherche,
+    chercher: chercher,
+    positionConnue: positionConnue
   };
 })();

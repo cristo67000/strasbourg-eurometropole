@@ -5,8 +5,20 @@
   --texte-secondaire: #5c5c5c;
   --bordure: #d0d0d0;
   --accent: #1a5fb4;
+  /* fond des boutons pleins, toujours sous du texte blanc (contraste ≥ 4,5) */
+  --accent-plein: #1a5fb4;
   --survol: #eef3fa;
   --ombre: 0 2px 10px rgba(0, 0, 0, 0.18);
+  --vert: #1a7f37;
+  --etoiles: #8a6500;
+  --alerte-fond: #fff4d6;
+  --alerte-bord: #b97a00;
+  --alerte-texte: #4a3200;
+  --grave-fond: #fde8e6;
+  --grave-bord: #b3261e;
+  --grave-texte: #5c1410;
+  /* hauteur de la barre : recherche (44) + chips (44) + marges */
+  --haut-barre: 110px;
 }
 
 body.sombre {
@@ -16,7 +28,17 @@ body.sombre {
   --texte-secondaire: #a8a8a8;
   --bordure: #4a4a4a;
   --accent: #62a0ea;
+  /* en sombre, l'accent clair ne porte pas de texte blanc (2,7 de contraste) */
+  --accent-plein: #2a6fd0;
   --survol: #34383e;
+  --vert: #5fd07f;
+  --etoiles: #e6b93c;
+  --alerte-fond: #3d3214;
+  --alerte-bord: #e0a526;
+  --alerte-texte: #ffe9b3;
+  --grave-fond: #46201d;
+  --grave-bord: #f08a82;
+  --grave-texte: #ffd9d5;
 }
 
 * { box-sizing: border-box; }
@@ -24,6 +46,18 @@ body.sombre {
 /* L'attribut `hidden` doit l'emporter sur tout `display` posé plus bas : sans
    cette règle, `#fiche { display: flex }` laissait un panneau vide à l'écran. */
 [hidden] { display: none !important; }
+
+/* Contour de focus bien visible au clavier, sur tout ce qui se manipule. */
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#fiche-titre:focus { outline: none; }   /* focus posé par le code, pas un contrôle */
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; scroll-behavior: auto !important; }
+}
 
 html, body {
   margin: 0;
@@ -38,7 +72,10 @@ html, body {
   inset: 0;
 }
 
-/* ---- barre supérieure ---- */
+/* ---- barre supérieure ----
+   Deux lignes de 44 px : la recherche (avec le bouton « Plus »), puis les
+   rubriques sur UNE ligne qui défile au doigt. La première version rangeait
+   sept chips et trois boutons dans la même zone : cinq lignes à 360 px. */
 
 #barre {
   position: fixed;
@@ -46,40 +83,55 @@ html, body {
   left: 0;
   right: 0;
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 6px;
   padding: calc(8px + env(safe-area-inset-top)) 8px 0 8px;
   pointer-events: none;
   z-index: 10;
 }
 
-#colonne-gauche {
-  flex: 1 1 auto;
-  max-width: 420px;
-  min-width: 0;
+#ligne-recherche {
   display: flex;
-  flex-direction: column;
   gap: 6px;
+  width: 100%;
+  max-width: 520px;
+  pointer-events: auto;
 }
 
 #recherche {
   position: relative;
-  pointer-events: auto;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 #champ-recherche {
   width: 100%;
-  padding: 10px 14px;
+  height: 44px;
+  padding: 0 14px;
   font-size: 16px;
   color: var(--texte);
   background: var(--fond-translucide);
   border: 1px solid var(--bordure);
   border-radius: 10px;
   box-shadow: var(--ombre);
-  outline: none;
 }
 
 #champ-recherche:focus { border-color: var(--accent); }
+
+.bouton-carre {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--texte);
+  background: var(--fond-translucide);
+  border: 1px solid var(--bordure);
+  border-radius: 10px;
+  box-shadow: var(--ombre);
+  cursor: pointer;
+}
 
 #resultats {
   position: absolute;
@@ -89,7 +141,7 @@ html, body {
   margin: 0;
   padding: 4px;
   list-style: none;
-  background: var(--fond-translucide);
+  background: var(--fond);
   border: 1px solid var(--bordure);
   border-radius: 10px;
   box-shadow: var(--ombre);
@@ -97,73 +149,68 @@ html, body {
   overflow-y: auto;
 }
 
-#resultats li {
-  padding: 9px 10px;
+#resultats li,
+ul.suggestions li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
   border-radius: 7px;
   cursor: pointer;
   color: var(--texte);
   font-size: 15px;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
 }
 
-#resultats li .type {
+#resultats li .type,
+ul.suggestions .type {
   color: var(--texte-secondaire);
-  font-size: 12px;
-  align-self: center;
+  font-size: 13px;
   flex-shrink: 0;
 }
 
-#resultats li:hover,
-#resultats li.actif { background: var(--survol); }
+#resultats li .type.arret,
+ul.suggestions .type.arret {
+  color: var(--accent);
+  font-weight: 600;
+}
 
-#resultats li.vide {
+#resultats li:hover,
+#resultats li.actif,
+ul.suggestions li:hover,
+ul.suggestions li.actif { background: var(--survol); }
+
+#resultats li.vide,
+ul.suggestions li.vide {
   cursor: default;
   color: var(--texte-secondaire);
 }
 
-/* ---- boutons ---- */
-
-#boutons {
-  display: flex;
-  gap: 8px;
-  pointer-events: auto;
-}
-
-#boutons button {
-  min-width: 44px;
-  height: 44px;
-  padding: 0 10px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--texte);
-  background: var(--fond-translucide);
-  border: 1px solid var(--bordure);
-  border-radius: 10px;
-  box-shadow: var(--ombre);
-  cursor: pointer;
-}
-
-#boutons button[aria-pressed="true"] {
-  color: #ffffff;
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-/* ---- puces (lignes, tarifs, isolement) ---- */
+/* ---- puces (rubriques) ---- */
 
 #chips {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
+  max-width: 100%;
+  /* marge négative : la ligne défile jusqu'au bord de l'écran */
+  margin-right: -8px;
+  padding: 0 8px 4px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
   pointer-events: auto;
 }
 
+#chips::-webkit-scrollbar { display: none; }
+
 .chip {
-  padding: 6px 12px;
-  font-size: 13px;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
   color: var(--texte);
   background: var(--fond-translucide);
   border: 1px solid var(--bordure);
@@ -174,23 +221,54 @@ html, body {
 
 .chip:hover { background: var(--survol); }
 
-.chip.actif {
-  color: #ffffff;
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
+.chip.actif,
 .chip.primaire {
   color: #ffffff;
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-plein);
+  border-color: var(--accent-plein);
 }
 
-.chip.primaire:hover { filter: brightness(1.1); }
+.chip.primaire:hover,
+.chip.actif:hover { filter: brightness(1.1); }
 
-#resultats li .type.arret {
-  color: var(--accent);
+.chip.alerte {
+  color: var(--alerte-texte);
+  background: var(--alerte-fond);
+  border-color: var(--alerte-bord);
+}
+
+#etat-connexion {
+  padding: 5px 12px;
+  font-size: 13px;
   font-weight: 600;
+  color: var(--alerte-texte);
+  background: var(--alerte-fond);
+  border: 1px solid var(--alerte-bord);
+  border-radius: 999px;
+  pointer-events: auto;
+}
+
+/* ---- contrôles de la carte (colonne de droite, sous la barre) ---- */
+
+.maplibregl-ctrl-top-right { top: calc(var(--haut-barre) + env(safe-area-inset-top)); }
+
+.maplibregl-ctrl-bottom-left { margin-bottom: 4px; }
+
+/* 44 px au lieu des 29 px de MapLibre : utilisables au pouce */
+.maplibregl-ctrl-group button {
+  width: 44px;
+  height: 44px;
+}
+
+.maplibregl-ctrl-group button.bouton-carte {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1c1c1c;
+}
+
+.maplibregl-ctrl-group button.bouton-carte[aria-pressed="true"] {
+  color: #ffffff;
+  background-color: var(--accent-plein);
 }
 
 /* ---- avis (nouvelle version disponible) ---- */
@@ -216,7 +294,7 @@ html, body {
   font-size: 14px;
   font-weight: 700;
   color: #ffffff;
-  background: var(--accent-plein, #1a5fb4);
+  background: var(--accent-plein);
   border: none;
   border-radius: 9px;
   cursor: pointer;
@@ -263,21 +341,21 @@ html, body {
 
 #fiche-titre {
   margin: 0;
-  font-size: 17px;
+  font-size: 18px;
   color: var(--texte);
 }
 
 #fiche-sous-titre {
   margin: 2px 0 0 0;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--texte-secondaire);
 }
 
 #fiche-fermer {
   flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
-  font-size: 15px;
+  width: 44px;
+  height: 44px;
+  font-size: 17px;
   color: var(--texte-secondaire);
   background: transparent;
   border: 1px solid var(--bordure);
@@ -293,7 +371,7 @@ html, body {
 
 #fiche-corps h3 {
   margin: 14px 0 6px 0;
-  font-size: 13px;
+  font-size: 13.5px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--texte-secondaire);
@@ -303,7 +381,8 @@ html, body {
 
 .note {
   margin: 10px 0 0 0;
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.4;
   color: var(--texte-secondaire);
 }
 
@@ -313,10 +392,10 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 30px;
-  height: 22px;
+  min-width: 32px;
+  height: 24px;
   padding: 0 7px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 700;
   border-radius: 5px;
   flex: 0 0 auto;
@@ -325,19 +404,58 @@ html, body {
 .badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 10px;
+  gap: 2px;
+  margin-bottom: 6px;
 }
 
-.badges .badge { cursor: pointer; }
+/* badge cliquable : le bouton fait 44 px, la pastille garde sa taille */
+.bouton-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
 
-.mode-arret {
-  margin: 0 0 8px 0;
-  font-size: 12.5px;
+.bouton-badge:hover { background: var(--survol); }
+
+/* avertissements (fin de validité des horaires) */
+.alerte {
+  margin: 0 0 10px 0;
+  padding: 9px 11px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--alerte-texte);
+  background: var(--alerte-fond);
+  border-left: 4px solid var(--alerte-bord);
+  border-radius: 6px;
+}
+
+.alerte.grave {
+  color: var(--grave-texte);
+  background: var(--grave-fond);
+  border-left-color: var(--grave-bord);
+}
+
+/* section repliable (lignes et directions) */
+details.repli {
+  margin: 10px 0 4px 0;
+  border-top: 1px solid var(--bordure);
+}
+
+details.repli > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--texte-secondaire);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  color: var(--texte);
+  cursor: pointer;
 }
 
 /* lignes et directions (arrêt suivant dans chaque sens) */
@@ -346,7 +464,7 @@ html, body {
   margin-bottom: 10px;
 }
 
-.ligne-directions h4 {
+.titre-directions {
   margin: 0 0 4px 0;
 }
 
@@ -367,42 +485,54 @@ html, body {
 .directions li + li { margin-top: 4px; }
 
 .direction-nom {
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--texte);
 }
 
 .direction-prochain {
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--texte-secondaire);
 }
 
 /* prochains passages */
 
+/* Une ligne par destination : pastille et destination, puis les heures
+   dessous, sur toute la largeur. Côte à côte, quatre horaires écrasaient le
+   nom de la destination sur un écran de 360 px. */
 .passage {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 9px;
   align-items: center;
-  gap: 9px;
-  padding: 8px 0;
+  min-height: 44px;
+  padding: 7px 0;
   border-bottom: 1px solid var(--bordure);
 }
 
 .passage:last-of-type { border-bottom: none; }
 
 .passage .destination {
-  flex: 1 1 auto;
   min-width: 0;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--texte);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.passage .heures {
-  flex: 0 0 auto;
+.passage .destination small {
+  display: block;
   font-size: 13px;
-  font-weight: 600;
+  color: var(--texte-secondaire);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.passage .heures {
+  grid-column: 2;
+  font-size: 15px;
+  font-weight: 700;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
@@ -427,11 +557,18 @@ html, body {
   transition: width 0.2s ease-out;
 }
 
-.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 6px 0; }
+
+.actions button.btn-principal {
+  color: #ffffff;
+  background: var(--accent-plein);
+  border-color: var(--accent-plein);
+}
 
 .actions button {
-  padding: 7px 12px;
-  font-size: 13px;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--texte);
   background: var(--survol);
@@ -447,11 +584,19 @@ ul.parcours {
   border-left: 3px solid var(--bordure);
 }
 
-ul.parcours li {
-  position: relative;
-  padding: 5px 0;
-  font-size: 13.5px;
+ul.parcours li { position: relative; }
+
+ul.parcours li button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  font-size: 15px;
+  font-family: inherit;
+  text-align: left;
   color: var(--texte);
+  background: transparent;
+  border: none;
   cursor: pointer;
 }
 
@@ -468,7 +613,7 @@ ul.parcours li::before {
   border-radius: 50%;
 }
 
-ul.parcours li:hover { color: var(--accent); }
+ul.parcours li button:hover { color: var(--accent); }
 
 /* liste des lignes */
 
@@ -483,8 +628,10 @@ ul.parcours li:hover { color: var(--accent); }
   align-items: center;
   gap: 9px;
   width: 100%;
+  min-height: 44px;
   padding: 6px 8px;
-  font-size: 13px;
+  font-size: 15px;
+  font-family: inherit;
   text-align: left;
   color: var(--texte);
   background: transparent;
@@ -495,18 +642,52 @@ ul.parcours li:hover { color: var(--accent); }
 
 .carte-ligne:hover { background: var(--survol); }
 
-.carte-ligne span:last-child {
+.carte-ligne > span:last-child {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* deux lignes de texte dans une entrée de liste (titre + détail) */
+.menu-textes {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.menu-textes > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-textes small {
+  font-size: 13px;
+  color: var(--texte-secondaire);
+}
+
+.carte-ligne.menu {
+  min-height: 52px;
+  border-bottom: 1px solid var(--bordure);
+  border-radius: 0;
+}
+
+.apropos {
+  margin: 0 0 8px 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--texte);
+}
+
+ul.apropos { padding-left: 18px; }
 
 /* tarifs */
 
 table.tarifs {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14.5px;
 }
 
 table.tarifs td {
@@ -516,12 +697,11 @@ table.tarifs td {
   color: var(--texte);
 }
 
-table.tarifs small { color: var(--texte-secondaire); font-size: 11.5px; }
+table.tarifs small { color: var(--texte-secondaire); font-size: 13px; }
 
 table.tarifs .supports {
   color: var(--texte-secondaire);
-  font-size: 11.5px;
-  white-space: nowrap;
+  font-size: 13px;
 }
 
 table.tarifs .prix {
@@ -547,7 +727,7 @@ table.tarifs .prix {
 
 .photo-lieu figcaption {
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--texte-secondaire);
 }
 
@@ -563,7 +743,7 @@ table.tarifs .prix {
   display: inline-flex;
   align-items: center;
   padding: 3px 9px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   border-radius: 999px;
   flex: 0 0 auto;
@@ -571,18 +751,18 @@ table.tarifs .prix {
   background: #6b7280;
 }
 
-.pastille.ouvert { background: #1e8e3e; }
+.pastille.ouvert { background: #1a7f37; }
 .pastille.ferme { background: #b3261e; }
 .pastille.inconnu { background: #8a6d1f; }
 
 .detail-etat {
-  font-size: 13px;
+  font-size: 14.5px;
   color: var(--texte);
 }
 
 .etiquette {
   padding: 3px 8px;
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--texte-secondaire);
   background: var(--survol);
   border: 1px solid var(--bordure);
@@ -591,7 +771,7 @@ table.tarifs .prix {
 
 .horaires-bruts {
   margin: 0 0 8px 0;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   color: var(--texte-secondaire);
   word-break: break-word;
@@ -604,19 +784,29 @@ table.tarifs .prix {
 }
 
 .horaires-resume li {
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--texte);
   padding: 3px 0;
 }
 
 .description-lieu {
   margin: 0 0 10px 0;
-  font-size: 13.5px;
+  font-size: 14.5px;
   line-height: 1.45;
   color: var(--texte);
 }
 
-.note a { color: var(--accent); }
+.note a,
+.apropos a { color: var(--accent); }
+
+/* liens dans les notes : zone tactile agrandie sans changer la mise en page */
+.note a,
+.apropos a {
+  display: inline-block;
+  min-width: 44px;
+  padding: 13px 6px 13px 0;
+  font-size: 14px;
+}
 
 /* ---- itinéraires ---- */
 
@@ -643,14 +833,14 @@ table.tarifs .prix {
 .ligne-champ input[type="date"],
 .ligne-champ input[type="time"] {
   width: 100%;
+  min-height: 44px;
   padding: 9px 11px;
-  font-size: 15px;
+  font-size: 16px;
   font-family: inherit;
   color: var(--texte);
   background: var(--fond);
   border: 1px solid var(--bordure);
   border-radius: 8px;
-  outline: none;
 }
 
 .ligne-champ input[type="date"] { flex: 1 1 60%; }
@@ -661,8 +851,9 @@ table.tarifs .prix {
 
 .btn-position {
   flex: 0 0 auto;
-  width: 42px;
-  font-size: 18px;
+  width: 48px;
+  min-height: 44px;
+  font-size: 20px;
   color: var(--texte);
   background: var(--survol);
   border: 1px solid var(--bordure);
@@ -689,32 +880,13 @@ ul.suggestions {
   overflow-y: auto;
 }
 
-ul.suggestions li {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 9px;
-  font-size: 14px;
-  color: var(--texte);
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-ul.suggestions li:hover { background: var(--survol); }
-
-ul.suggestions .type {
-  flex-shrink: 0;
-  align-self: center;
-  font-size: 11.5px;
-  color: var(--texte-secondaire);
-}
-
 .btn-calculer {
-  padding: 11px;
-  font-size: 15px;
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: 16px;
   font-weight: 700;
   color: #ffffff;
-  background: var(--accent);
+  background: var(--accent-plein);
   border: none;
   border-radius: 8px;
   cursor: pointer;
@@ -734,7 +906,8 @@ details.solution summary {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 9px 11px;
+  min-height: 48px;
+  padding: 6px 11px;
   background: var(--survol);
   cursor: pointer;
   list-style: none;
@@ -743,7 +916,7 @@ details.solution summary {
 details.solution summary::-webkit-details-marker { display: none; }
 
 .resume-horaires {
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--texte);
   font-variant-numeric: tabular-nums;
@@ -757,7 +930,7 @@ details.solution summary::-webkit-details-marker { display: none; }
 }
 
 .resume-duree {
-  font-size: 12px;
+  font-size: 13.5px;
   color: var(--texte-secondaire);
   white-space: nowrap;
 }
@@ -774,19 +947,19 @@ details.solution summary::-webkit-details-marker { display: none; }
   flex: 0 0 auto;
   width: 30px;
   text-align: center;
-  font-size: 13px;
+  font-size: 15px;
   color: var(--texte-secondaire);
 }
 
 .texte-etape {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--texte);
 }
 
 .detail-etape {
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--texte-secondaire);
   font-variant-numeric: tabular-nums;
 }
@@ -807,7 +980,7 @@ details.solution summary::-webkit-details-marker { display: none; }
 }
 
 .champ-poi > span {
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--texte-secondaire);
 }
@@ -816,14 +989,14 @@ details.solution summary::-webkit-details-marker { display: none; }
 .champ-poi select,
 .champ-poi textarea {
   width: 100%;
+  min-height: 44px;
   padding: 9px 11px;
-  font-size: 15px;
+  font-size: 16px;
   font-family: inherit;
   color: var(--texte);
   background: var(--fond);
   border: 1px solid var(--bordure);
   border-radius: 8px;
-  outline: none;
   resize: vertical;
 }
 
@@ -838,7 +1011,7 @@ details.solution summary::-webkit-details-marker { display: none; }
   margin-bottom: 10px;
 }
 
-.chips-filtre .chip.actif { color: #ffffff; }
+.chips-filtre .chip { box-shadow: none; }
 
 .pastille-cat {
   flex: 0 0 auto;
@@ -849,17 +1022,11 @@ details.solution summary::-webkit-details-marker { display: none; }
 
 .tr-badge {
   font-weight: 700;
-  color: #1e8e3e;
+  color: var(--vert);
 }
 
 .note-etoiles {
   margin: 0 0 8px 0;
-  font-size: 15px;
-  color: #d4a017;
+  font-size: 17px;
+  color: var(--etoiles);
 }
-
-/* ---- contrôles MapLibre sous la barre ---- */
-
-.maplibregl-ctrl-top-right { top: 60px; }
-
-.maplibregl-ctrl-bottom-left { margin-bottom: 4px; }

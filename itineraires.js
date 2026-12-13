@@ -351,7 +351,7 @@ var Itineraires = (function () {
     span.className = "badge";
     span.textContent = l.nom;
     span.style.backgroundColor = l.couleur;
-    span.style.color = l.texte;
+    span.style.color = Outils.texteLisible(l.couleur, l.texte);
     return span;
   }
 
@@ -362,7 +362,8 @@ var Itineraires = (function () {
     if (etape.type === "acces" || etape.type === "sortie" || etape.type === "marche") {
       var icone = document.createElement("span");
       icone.className = "icone-marche";
-      icone.textContent = "⏱";
+      icone.textContent = "🚶";
+      icone.setAttribute("aria-hidden", "true");
       div.appendChild(icone);
       var texte = document.createElement("span");
       texte.className = "texte-etape";
@@ -435,11 +436,12 @@ var Itineraires = (function () {
   }
 
   // ---------- formulaire ----------
-  function champLieu(role, valeurInitiale, surChoix) {
-    var enveloppe = document.createElement("div");
-    enveloppe.className = "champ-lieu";
 
-    var input = document.createElement("input");
+  /* Champ « Départ » ou « Arrivée » : mêmes suggestions et même navigation au
+     clavier que la recherche principale (Carte.brancherRecherche). */
+  function champLieu(role, valeurInitiale, surChoix) {
+    var enveloppe = Outils.el("div", "champ-lieu");
+    var input = Outils.el("input");
     input.type = "search";
     input.autocomplete = "off";
     input.spellcheck = false;
@@ -448,185 +450,181 @@ var Itineraires = (function () {
     if (valeurInitiale) input.value = valeurInitiale.nom;
     enveloppe.appendChild(input);
 
-    var liste = document.createElement("ul");
-    liste.className = "suggestions";
+    var liste = Outils.el("ul", "suggestions");
     liste.hidden = true;
     enveloppe.appendChild(liste);
 
-    function fermer() { liste.hidden = true; liste.textContent = ""; }
-
-    input.addEventListener("input", function () {
-      var q = input.value.trim();
-      if (q.length < 2) { fermer(); return; }
-      Carte.chercher(q, 6).then(function (entrees) {
-        liste.textContent = "";
-        if (!entrees.length) { fermer(); return; }
-        entrees.forEach(function (e) {
-          var li = document.createElement("li");
-          var nom = document.createElement("span");
-          nom.textContent = e[0];
-          var type = document.createElement("span");
-          type.className = "type";
-          type.textContent = e[3] === "arret" ? "arrêt " + (e[4] || "")
-            : (e[3] === "lieu" ? "localité" : (e[4] || "rue"));
-          li.appendChild(nom);
-          li.appendChild(type);
-          li.addEventListener("mousedown", function (ev) {
-            ev.preventDefault();
-            input.value = e[0];
-            fermer();
-            surChoix({ lat: e[1], lon: e[2], nom: e[0] });
-          });
-          liste.appendChild(li);
-        });
-        liste.hidden = false;
-      });
+    Carte.brancherRecherche(input, liste, {
+      maximum: 6,
+      surChoix: function (e) { surChoix({ lat: e[1], lon: e[2], nom: e[0] }); }
     });
-    input.addEventListener("blur", function () { setTimeout(fermer, 150); });
-
+    // un texte retouché à la main ne désigne plus le lieu choisi auparavant
+    input.addEventListener("input", function () { surChoix(null); });
     return { element: enveloppe, input: input };
   }
 
   function ouvrir() {
-    var corps = Transports.ouvrirFiche("Itinéraire", "Calcul hors ligne");
+    var corps = Transports.ouvrirFiche("Itinéraire", "Calculé sur l'appareil, même sans connexion");
 
-    var form = document.createElement("div");
-    form.className = "form-itineraire";
+    // « Ma position » relevée à une ouverture précédente n'est plus fiable :
+    // on la redemande (sans rien demander si l'accès n'est pas déjà accordé)
+    if (etat.depart && etat.depart.maPosition) etat.depart = null;
 
+    var form = Outils.el("div", "form-itineraire");
     var champDepart = champLieu("Départ", etat.depart, function (lieu) {
       etat.depart = lieu;
+      calculerSiPret();
     });
     var champArrivee = champLieu("Arrivée", etat.arrivee, function (lieu) {
       etat.arrivee = lieu;
+      calculerSiPret();
     });
 
-    var ligneDepart = document.createElement("div");
-    ligneDepart.className = "ligne-champ";
+    var ligneDepart = Outils.el("div", "ligne-champ");
     ligneDepart.appendChild(champDepart.element);
-    var btnPosition = document.createElement("button");
-    btnPosition.type = "button";
-    btnPosition.className = "btn-position";
-    btnPosition.title = "Utiliser ma position";
-    btnPosition.textContent = "◎";
+    var btnPosition = Outils.bouton("◎", "btn-position");
+    btnPosition.setAttribute("aria-label", "Partir de ma position");
     ligneDepart.appendChild(btnPosition);
     form.appendChild(ligneDepart);
-
     form.appendChild(champArrivee.element);
 
-    var ligneQuand = document.createElement("div");
-    ligneQuand.className = "ligne-champ";
+    var ligneQuand = Outils.el("div", "ligne-champ");
     var maintenant = new Date();
-    var champDate = document.createElement("input");
+    var champDate = Outils.el("input");
     champDate.type = "date";
+    champDate.setAttribute("aria-label", "Date de départ");
     champDate.value = maintenant.getFullYear() + "-" +
       String(maintenant.getMonth() + 1).padStart(2, "0") + "-" +
       String(maintenant.getDate()).padStart(2, "0");
-    var champHeure = document.createElement("input");
+    var champHeure = Outils.el("input");
     champHeure.type = "time";
+    champHeure.setAttribute("aria-label", "Heure de départ");
     champHeure.value = String(maintenant.getHours()).padStart(2, "0") + ":" +
       String(maintenant.getMinutes()).padStart(2, "0");
     ligneQuand.appendChild(champDate);
     ligneQuand.appendChild(champHeure);
     form.appendChild(ligneQuand);
 
-    var btnCalculer = document.createElement("button");
-    btnCalculer.type = "button";
-    btnCalculer.className = "btn-calculer";
-    btnCalculer.textContent = "Calculer l'itinéraire";
+    var btnCalculer = Outils.bouton("Calculer l'itinéraire", "btn-calculer");
     form.appendChild(btnCalculer);
-
     corps.appendChild(form);
 
-    var zoneResultats = document.createElement("div");
-    zoneResultats.className = "resultats-itineraire";
+    var zoneResultats = Outils.el("div", "resultats-itineraire");
+    zoneResultats.setAttribute("aria-live", "polite");
     corps.appendChild(zoneResultats);
 
     function message(texte, classe) {
       zoneResultats.textContent = "";
-      var p = document.createElement("p");
-      p.className = classe || "note";
-      p.textContent = texte;
-      zoneResultats.appendChild(p);
+      zoneResultats.appendChild(Outils.el("p", classe || "note", texte));
     }
 
-    btnPosition.addEventListener("click", function () {
+    /* `discret` : appel automatique à l'ouverture — on n'affiche pas d'erreur
+       pour une position que l'utilisateur n'a pas demandée. */
+    function prendrePosition(discret) {
+      var connue = Carte.positionConnue();
+      function retenir(lat, lon) {
+        if (!zoneResultats.isConnected) return;
+        etat.depart = { lat: lat, lon: lon, nom: "Ma position", maPosition: true };
+        champDepart.input.value = "Ma position";
+        calculerSiPret();
+      }
+      if (connue) { retenir(connue.lat, connue.lon); return; }
       if (!navigator.geolocation) {
-        message("La géolocalisation n'est pas disponible sur cet appareil.");
+        if (!discret) message("La géolocalisation n'est pas disponible sur cet appareil.");
         return;
       }
       btnPosition.disabled = true;
       navigator.geolocation.getCurrentPosition(function (pos) {
         btnPosition.disabled = false;
-        etat.depart = {
-          lat: pos.coords.latitude, lon: pos.coords.longitude, nom: "Ma position"
-        };
-        champDepart.input.value = "Ma position";
+        retenir(pos.coords.latitude, pos.coords.longitude);
       }, function (err) {
         btnPosition.disabled = false;
-        message("Position indisponible : " + Outils.messagePosition(err) + ".");
+        if (!discret) message("Position indisponible : " + Outils.messagePosition(err) + ".");
       }, { enableHighAccuracy: true, timeout: 10000 });
-    });
+    }
 
-    btnCalculer.addEventListener("click", function () {
+    function calculer_() {
       if (!etat.depart || !etat.arrivee) {
         message("Choisissez un départ et une arrivée dans les suggestions.");
         return;
       }
       var quand = new Date(champDate.value + "T" + (champHeure.value || "00:00"));
       if (isNaN(quand.getTime())) { message("Date ou heure invalide."); return; }
+      var depart = etat.depart, arrivee = etat.arrivee;
 
       message("Calcul en cours…");
       Reseau.charger().then(function () {
         var t0 = performance.now();
-        var res = calculer(etat.depart, etat.arrivee, quand);
+        var res = calculer(depart, arrivee, quand);
         var ms = Math.round(performance.now() - t0);
 
         zoneResultats.textContent = "";
         if (res.erreur) { message(res.erreur); return; }
 
-        var entete = document.createElement("p");
-        entete.className = "note";
-        entete.textContent = etat.depart.nom + " → " + etat.arrivee.nom;
-        zoneResultats.appendChild(entete);
+        // période couverte : un réseau périmé à cette date est tout
+        // simplement absent du calcul — il faut le dire
+        var validites = Reseau.validites(quand);
+        var hors = validites.filter(function (v) { return v.etat === "perime" || v.etat === "avant"; });
+        hors.forEach(function (v) {
+          zoneResultats.appendChild(Apropos.blocAlerte(v, "itineraire"));
+        });
+
+        zoneResultats.appendChild(Outils.el("p", "note", depart.nom + " → " + arrivee.nom));
 
         if (!res.solutions.length) {
-          message("Aucun trajet en transport dans les " +
-            Math.round(FENETRE_MIN / 60) + " h suivantes.");
+          zoneResultats.appendChild(Outils.el("p", "note",
+            validites.length && hors.length === validites.length
+              ? "Aucun trajet ne peut être calculé à cette date : elle est en dehors de la " +
+                "période couverte par les horaires enregistrés."
+              : "Aucun trajet en transport dans les " + Math.round(FENETRE_MIN / 60) +
+                " h suivantes."));
         } else {
           var blocs = [];
           var tracer = function (sol, bloc) {
             blocs.forEach(function (b) { if (b !== bloc) b.open = false; });
-            Transports.dessinerTrajet(geometrie(sol, etat.depart, etat.arrivee));
+            Transports.dessinerTrajet(geometrie(sol, depart, arrivee));
           };
           res.solutions.forEach(function (sol, rang) {
             var bloc = rendreSolution(sol, rang, tracer);
             blocs.push(bloc);
             zoneResultats.appendChild(bloc);
           });
-          Transports.dessinerTrajet(geometrie(res.solutions[0], etat.depart, etat.arrivee));
+          Transports.dessinerTrajet(geometrie(res.solutions[0], depart, arrivee));
         }
 
         if (res.marcheDirecte) {
-          var marche = document.createElement("p");
-          marche.className = "note";
-          marche.textContent = "À pied directement : " + res.marcheDirecte.minutes +
-            " min (" + Math.round(res.marcheDirecte.metres) + " m).";
-          zoneResultats.appendChild(marche);
+          zoneResultats.appendChild(Outils.el("p", "note", "À pied directement : " +
+            res.marcheDirecte.minutes + " min (" + Math.round(res.marcheDirecte.metres) + " m)."));
         }
-
-        var diag = document.createElement("p");
-        diag.className = "note";
-        diag.textContent = res.diagnostic.connexions + " connexions scannées en " +
-          ms + " ms · horaires théoriques CTS et SNCF, sans tenir compte du trafic.";
-        zoneResultats.appendChild(diag);
+        zoneResultats.appendChild(Outils.el("p", "note", res.diagnostic.connexions +
+          " connexions examinées en " + ms + " ms · horaires théoriques CTS et SNCF, " +
+          "sans tenir compte du trafic."));
       }).catch(function (e) {
         message("Horaires indisponibles : " + Outils.messageErreur(e) + ".");
       });
-    });
+    }
 
-    // pré-remplissage depuis une fiche arrêt
-    if (etat.depart && !champDepart.input.value) champDepart.input.value = etat.depart.nom;
-    if (etat.arrivee && !champArrivee.input.value) champArrivee.input.value = etat.arrivee.nom;
+    // dès que départ et arrivée sont connus, le calcul part tout seul : le
+    // bouton ne sert plus qu'à recalculer après avoir changé la date ou l'heure
+    function calculerSiPret() {
+      if (etat.depart && etat.arrivee) calculer_();
+    }
+
+    btnPosition.addEventListener("click", function () { prendrePosition(false); });
+    btnCalculer.addEventListener("click", calculer_);
+
+    if (!etat.depart) {
+      if (Carte.positionConnue()) {
+        prendrePosition(true);
+      } else if (navigator.permissions && navigator.permissions.query) {
+        // accès déjà accordé : partir de la position sans un geste de plus,
+        // et sans jamais déclencher la demande d'autorisation ici
+        navigator.permissions.query({ name: "geolocation" }).then(function (p) {
+          if (p.state === "granted" && !etat.depart && zoneResultats.isConnected) prendrePosition(true);
+        }).catch(function () {});
+      }
+    }
+    calculerSiPret();
   }
 
   function definirDepart(lieu) { etat.depart = lieu; }
@@ -642,7 +640,7 @@ var Itineraires = (function () {
     ouvrir: ouvrir,
     definirDepart: definirDepart,
     definirArrivee: definirArrivee,
-    calculer: calculer,   // exposé pour les contrôles
+    calculer: calculer,   // exposé pour les tests
     etat: function () { return etat; }
   };
 })();

@@ -1,5 +1,5 @@
 {
-  "build": "2026-12-13.4dc77a12",
+  "build": "2026-12-13.eb9dce39",
   "fichiers": [
     "index.html",
     "style.css",
@@ -8,11 +8,13 @@
     "app.js",
     "reseau.js",
     "itineraires.js",
+    "horaires.js",
     "musees.js",
     "commerces.js",
     "poi.js",
     "temps-reel.js",
     "transports.js",
+    "apropos.js",
     "pwa.js",
     "data/rues.json",
     "data/reseau.json",

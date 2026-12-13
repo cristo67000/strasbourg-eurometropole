@@ -88,6 +88,31 @@ var Outils = (function () {
     return ctx.getImageData(0, 0, t, t);
   }
 
+  // ---------- horaires d'ouverture ----------
+
+  /* État « Ouvert / Fermé / Horaires à vérifier » puis horaires de la
+     semaine, pour une fiche de musée ou de commerce. Résumé en français quand
+     la syntaxe est comprise, texte brut d'OpenStreetMap sinon : on ne
+     reformule pas ce qu'on ne sait pas lire. Renvoie {etat, elements}. */
+  function blocHoraires(horaires, pays, maintenant) {
+    var etat = Horaires.etatOuverture(horaires, maintenant || new Date(), pays);
+    var ligne = el("div", "ligne-etat");
+    ligne.appendChild(el("span", "pastille " + etat.etat, Horaires.libelleEtat(etat.etat)));
+    if (etat.texte) ligne.appendChild(el("span", "detail-etat", etat.texte));
+    var elements = [ligne];
+    if (horaires) {
+      var lignes = Horaires.resume(horaires);
+      if (lignes) {
+        var ul = el("ul", "horaires-resume");
+        lignes.forEach(function (texte) { ul.appendChild(el("li", null, texte)); });
+        elements.push(ul);
+      } else {
+        elements.push(el("p", "horaires-bruts", horaires));
+      }
+    }
+    return { etat: etat.etat, ligne: ligne, elements: elements };
+  }
+
   // ---------- messages ----------
 
   /* Les erreurs de `fetch` arrivent en anglais (« Failed to fetch ») et ne
@@ -119,6 +144,7 @@ var Outils = (function () {
     contraste: contraste,
     texteLisible: texteLisible,
     iconePastille: iconePastille,
+    blocHoraires: blocHoraires,
     messageErreur: messageErreur,
     messagePosition: messagePosition,
     dateLisible: dateLisible

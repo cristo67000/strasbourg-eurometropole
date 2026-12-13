@@ -340,6 +340,12 @@ var Transports = (function () {
     elementFiche().hidden = true;
     document.getElementById("fiche-corps").textContent = "";
     effacerTrajet();
+    // le focus retourne au bouton qui avait ouvert le panneau — pas à un
+    // champ de saisie, qui ferait surgir le clavier du téléphone
+    if (retourFocus && retourFocus.isConnected && retourFocus.tagName === "BUTTON") {
+      retourFocus.focus({ preventScroll: true });
+    }
+    retourFocus = null;
   }
 
   function effacerTrajet() {
@@ -363,46 +369,70 @@ var Transports = (function () {
 
   function badgeLigne(idxLigne) {
     var l = Reseau.lignes()[idxLigne];
-    var span = document.createElement("span");
-    span.className = "badge";
-    span.textContent = l.nom;
+    var span = Outils.el("span", "badge", l.nom);
     span.style.backgroundColor = l.couleur;
-    span.style.color = l.texte;
-    span.title = l.desc;
+    // plusieurs lignes sont livrées en blanc sur vert ou orange clair :
+    // on garde la couleur du GTFS seulement si elle reste lisible
+    span.style.color = Outils.texteLisible(l.couleur, l.texte);
     return span;
   }
 
+  function nomLigne(l) {
+    return (l.agence === "SNCF" ? "Train " : l.type === 0 ? "Tram " : "Bus ") + l.nom;
+  }
+
+  /* Badge cliquable : un vrai bouton (clavier, lecteur d'écran) dont la zone
+     tactile dépasse la pastille colorée. */
+  function boutonLigne(idxLigne) {
+    var l = Reseau.lignes()[idxLigne];
+    var b = Outils.bouton(null, "bouton-badge", function () { ouvrirFicheLigne(idxLigne); });
+    b.setAttribute("aria-label", nomLigne(l) + (l.desc ? " : " + l.desc : ""));
+    b.appendChild(badgeLigne(idxLigne));
+    return b;
+  }
+
+  var retourFocus = null;   // élément à qui rendre le focus à la fermeture
+
+  /* Ouvre (ou réutilise) le panneau du bas et renvoie son corps, vidé.
+     Le focus va sur le titre quand le panneau s'ouvre ou change de sujet :
+     au clavier et au lecteur d'écran, on sait qu'un panneau vient d'arriver
+     et la tabulation suivante entre dedans. */
   function ouvrirFiche(titre, sousTitre) {
     var fiche = elementFiche();
-    fiche.hidden = false;
-    document.getElementById("fiche-titre").textContent = titre;
-    document.getElementById("fiche-sous-titre").textContent = sousTitre || "";
+    var titreEl = document.getElementById("fiche-titre");
     var corps = document.getElementById("fiche-corps");
+    var change = fiche.hidden || titreEl.textContent !== titre;
+    var focusDedans = corps.contains(document.activeElement);
+    if (fiche.hidden) retourFocus = document.activeElement;
+    fiche.hidden = false;
+    titreEl.textContent = titre;
+    document.getElementById("fiche-sous-titre").textContent = sousTitre || "";
     corps.textContent = "";
     corps.scrollTop = 0;
+    if (change || focusDedans) titreEl.focus({ preventScroll: true });
     return corps;
   }
 
   /* Attente relative pour ce qui arrive dans l'heure, heure d'horloge au-delà :
      « 3 min » est plus parlant qu'un horaire, « 22:03 » plus qu'« dans 815 min ». */
   function ligneDePassages(groupe) {
-    var l = document.createElement("div");
-    l.className = "passage";
+    var l = Outils.el("div", "passage");
     l.appendChild(badgeLigne(groupe.ligne));
 
-    var dest = document.createElement("span");
-    dest.className = "destination";
-    dest.textContent = Reseau.destinations()[groupe.dest];
+    var ligne = Reseau.lignes()[groupe.ligne];
+    var dest = Outils.el("span", "destination", Reseau.destinations()[groupe.dest]);
+    // les lignes SNCF portent un code interne (« C33 », « 651B ») : leur nom
+    // long dit de quel train il s'agit
+    if (ligne.agence === "SNCF" && ligne.desc) {
+      dest.appendChild(Outils.el("small", null, ligne.desc));
+    }
     l.appendChild(dest);
 
-    var heures = document.createElement("span");
-    heures.className = "heures";
-    heures.textContent = groupe.passages.map(function (p) {
+    l.appendChild(Outils.el("span", "heures", groupe.passages.map(function (p) {
       if (p.dans === null || p.dans > 60) return formaterHeure(p.heure);
       if (p.dans === 0) return "à l'approche";
       return p.dans + " min";
-    }).join(" · ");
-    l.appendChild(heures);
+    }).join(" · ")));
     return l;
   }
 
@@ -444,7 +474,7 @@ var Transports = (function () {
   function blocDirections(entreeLigne) {
     var bloc = document.createElement("div");
     bloc.className = "ligne-directions";
-    var titre = document.createElement("h4");
+    var titre = Outils.el("p", "titre-directions");
     titre.appendChild(badgeLigne(entreeLigne.idxLigne));
     bloc.appendChild(titre);
 
@@ -475,86 +505,40 @@ var Transports = (function () {
     Reseau.charger().then(function () {
       var maintenant = new Date();
       var gare = station[5] === "SNCF";
+      var agence = gare ? "SNCF" : "CTS";
       var corps = ouvrirFiche(
         (gare ? "Gare de " : "") + station[1],
         JOURS[Reseau.jourSemaineLundi0(maintenant)] + " " +
-          formaterHeure(Reseau.minuteDuJour(maintenant)) + " · horaires théoriques" +
-          (gare ? " SNCF" : "")
+          formaterHeure(Reseau.minuteDuJour(maintenant)) + " · " +
+          LIBELLES_MODE[modeStation(station)]
       );
 
-      var mode = document.createElement("p");
-      mode.className = "mode-arret";
-      mode.textContent = LIBELLES_MODE[modeStation(station)];
-      corps.appendChild(mode);
+      // 1. période couverte : dit pourquoi il n'y a (bientôt) plus de passages
+      var validite = Reseau.etatValidite(agence, maintenant);
+      var alerte = Apropos.blocAlerte(validite);
+      if (alerte) corps.appendChild(alerte);
 
-      var badges = document.createElement("div");
-      badges.className = "badges";
-      station[4].forEach(function (idxLigne) {
-        var b = badgeLigne(idxLigne);
-        b.setAttribute("role", "button");
-        b.tabIndex = 0;
-        b.addEventListener("click", function () { ouvrirFicheLigne(idxLigne); });
-        badges.appendChild(b);
-      });
-      corps.appendChild(badges);
-
-      // directions et arrêt suivant : information structurelle (toujours
-      // valable), distincte des horaires réels ci-dessous
-      if (!gare) {
-        var directions = directionsStation(idxStation);
-        if (directions.length) {
-          var titreDirections = document.createElement("h3");
-          titreDirections.textContent = "Lignes et directions";
-          corps.appendChild(titreDirections);
-          directions.forEach(function (e) { corps.appendChild(blocDirections(e)); });
-        }
-      }
-
-      // liens vers le calcul d'itinéraire
-      var actions = document.createElement("div");
-      actions.className = "actions";
-      [["Partir d'ici", "definirDepart"], ["Aller ici", "definirArrivee"]]
-        .forEach(function (paire) {
-          var b = document.createElement("button");
-          b.type = "button";
-          b.textContent = paire[0];
-          b.addEventListener("click", function () {
-            Itineraires[paire[1]]({
-              lat: station[2], lon: station[3], nom: station[1]
-            });
-            Itineraires.ouvrir();
-          });
-          actions.appendChild(b);
-        });
-      corps.appendChild(actions);
-
-      // sans borne haute : la journée peut n'avoir de desserte qu'en soirée
-      // (travaux d'été, service réduit), et l'annoncer vaut mieux que
-      // renvoyer l'utilisateur au lendemain.
-      var titrePassages = document.createElement("h3");
-      titrePassages.textContent = "Prochains passages";
-      corps.appendChild(titrePassages);
-      var conteneurPassages = document.createElement("div");
+      // 2. prochains passages, en premier : c'est ce qu'on vient chercher.
+      // Sans borne haute : la journée peut n'avoir de desserte qu'en soirée
+      // (station fermée pendant le Marché de Noël, service réduit), et
+      // l'annoncer vaut mieux que renvoyer l'utilisateur au lendemain.
+      corps.appendChild(Outils.el("h3", null, "Prochains passages"));
+      var conteneurPassages = Outils.el("div", "passages");
       corps.appendChild(conteneurPassages);
       var groupes = prochainsPassages(idxStation, maintenant, Infinity);
       if (groupes.length) {
         if (groupes[0].passages[0].dans > 180) {
-          var creux = document.createElement("p");
-          creux.className = "note";
-          creux.textContent = "Aucun passage dans les 3 prochaines heures ; reprise à "
-            + formaterHeure(groupes[0].passages[0].heure) + ".";
-          conteneurPassages.appendChild(creux);
+          conteneurPassages.appendChild(Outils.el("p", "note",
+            "Aucun passage dans les 3 prochaines heures ; reprise à "
+            + formaterHeure(groupes[0].passages[0].heure) + "."));
         }
         groupes.forEach(function (g) { conteneurPassages.appendChild(ligneDePassages(g)); });
-      } else {
+      } else if (!validite || validite.etat !== "perime") {
         var suite = premiersPassages(idxStation, maintenant);
-        var vide = document.createElement("p");
-        vide.className = "note";
-        vide.textContent = suite
+        conteneurPassages.appendChild(Outils.el("p", "note", suite
           ? "Plus de passage aujourd'hui. Premiers départs " +
             JOURS[Reseau.jourSemaineLundi0(suite.jour)] + " :"
-          : "Aucun passage connu à cet arrêt.";
-        conteneurPassages.appendChild(vide);
+          : "Aucun passage prévu à cet arrêt dans les sept jours qui viennent."));
         if (suite) {
           suite.liste.forEach(function (g) { conteneurPassages.appendChild(ligneDePassages(g)); });
         }
@@ -563,14 +547,42 @@ var Transports = (function () {
       // mode en ligne est configuré et répond à temps ; sinon ils restent.
       TempsReel.essayerStation(station, conteneurPassages);
 
-      var pied = document.createElement("p");
-      pied.className = "note";
-      pied.textContent = gare
-        ? "Horaires théoriques SNCF, sans tenir compte du trafic. Les trains " +
+      // 3. itinéraire depuis ou vers cet arrêt
+      var actions = Outils.el("div", "actions");
+      [["Partir d'ici", "definirDepart"], ["Aller ici", "definirArrivee"]]
+        .forEach(function (paire) {
+          actions.appendChild(Outils.bouton(paire[0], null, function () {
+            Itineraires[paire[1]]({ lat: station[2], lon: station[3], nom: station[1] });
+            Itineraires.ouvrir();
+          }));
+        });
+      corps.appendChild(actions);
+
+      // 4. lignes, puis directions et arrêt suivant — information
+      // structurelle, repliée : utile parfois, jamais avant les passages
+      var blocLignes = Outils.el("details", "repli");
+      blocLignes.appendChild(Outils.el("summary", null,
+        gare ? "Lignes desservant la gare (" + station[4].length + ")" : "Lignes et directions"));
+      var badges = Outils.el("div", "badges");
+      station[4].forEach(function (idxLigne) { badges.appendChild(boutonLigne(idxLigne)); });
+      blocLignes.appendChild(badges);
+      if (!gare) {
+        directionsStation(idxStation).forEach(function (e) {
+          blocLignes.appendChild(blocDirections(e));
+        });
+      } else {
+        blocLignes.open = false;
+      }
+      corps.appendChild(blocLignes);
+
+      var periode = validite
+        ? ", valables du " + Outils.dateLisible(validite.debut) + " au " + Outils.dateLisible(validite.fin)
+        : "";
+      corps.appendChild(Outils.el("p", "note", gare
+        ? "Horaires théoriques SNCF" + periode + ", sans tenir compte du trafic. Les trains " +
           "au départ vers l'extérieur de l'agglomération sont indiqués par leur " +
           "terminus ; tarifs et réservation sur sncf-connect.com."
-        : "Horaires théoriques CTS — sans tenir compte du trafic.";
-      corps.appendChild(pied);
+        : "Horaires théoriques CTS" + periode + ", sans tenir compte du trafic."));
     }).catch(function (e) {
       ouvrirFiche(station[1], "").textContent = "Horaires indisponibles : " + Outils.messageErreur(e) + ".";
     });
@@ -578,44 +590,35 @@ var Transports = (function () {
 
   function ouvrirFicheLigne(idxLigne) {
     var l = Reseau.lignes()[idxLigne];
-    var corps = ouvrirFiche((l.type === 0 ? "Tram " : "Bus ") + l.nom, l.desc);
+    var corps = ouvrirFiche(nomLigne(l), l.desc);
 
-    var actions = document.createElement("div");
-    actions.className = "actions";
-    var btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = ligneIsolee === l.nom ? "Afficher tout le réseau" : "Isoler sur la carte";
-    btn.addEventListener("click", function () {
-      isoler(ligneIsolee === l.nom ? null : l.nom);
-      ouvrirFicheLigne(idxLigne);
-    });
-    actions.appendChild(btn);
-    corps.appendChild(actions);
+    if (l.agence !== "SNCF") {
+      var actions = Outils.el("div", "actions");
+      actions.appendChild(Outils.bouton(
+        ligneIsolee === l.nom ? "Afficher tout le réseau" : "Isoler sur la carte", null,
+        function () {
+          isoler(ligneIsolee === l.nom ? null : l.nom);
+          ouvrirFicheLigne(idxLigne);
+        }));
+      corps.appendChild(actions);
+    }
 
     if (!l.parcours.length) {
-      var p = document.createElement("p");
-      p.className = "note";
-      p.textContent = "Parcours non disponible pour cette ligne.";
-      corps.appendChild(p);
+      corps.appendChild(Outils.el("p", "note", "Parcours non disponible pour cette ligne."));
       return;
     }
 
     l.parcours.forEach(function (pair) {
-      var titre = document.createElement("h3");
-      titre.textContent = "→ " + Reseau.destinations()[pair[0]] +
-        " (" + pair[1].length + " arrêts)";
-      corps.appendChild(titre);
-
-      var ul = document.createElement("ul");
-      ul.className = "parcours";
+      corps.appendChild(Outils.el("h3", null, "→ " + Reseau.destinations()[pair[0]] +
+        " (" + pair[1].length + " arrêts)"));
+      var ul = Outils.el("ul", "parcours");
       pair[1].forEach(function (idxStation) {
-        var li = document.createElement("li");
-        li.textContent = Reseau.stations()[idxStation][1];
-        li.addEventListener("click", function () {
+        var li = Outils.el("li");
+        li.appendChild(Outils.bouton(Reseau.stations()[idxStation][1], null, function () {
           var s = Reseau.stations()[idxStation];
           Carte.instance().flyTo({ center: [s[3], s[2]], zoom: 16 });
           ouvrirFicheStation(idxStation);
-        });
+        }));
         ul.appendChild(li);
       });
       corps.appendChild(ul);
@@ -624,13 +627,13 @@ var Transports = (function () {
 
   function ouvrirListeLignes() {
     var lignes = Reseau.lignes();
-    var corps = ouvrirFiche("Lignes CTS", lignes.length + " lignes");
+    var corps = ouvrirFiche("Lignes", lignes.length + " lignes CTS et SNCF");
     var groupes = [
-      ["Tram", function (l) { return l.type === 0; }],
-      ["Lignes structurantes", function (l) { return /^C\d/.test(l.nom); }],
-      ["Bus de nuit", function (l) { return /^N\d/.test(l.nom); }],
-      ["Substitution", function (l) { return /^Remplacement/i.test(l.nom); }],
-      ["Bus", function () { return true; }]
+      ["Tram", function (l) { return l.agence === "CTS" && l.type === 0; }],
+      ["Lignes structurantes", function (l) { return l.agence === "CTS" && /^C\d/.test(l.nom); }],
+      ["Bus de nuit", function (l) { return l.agence === "CTS" && /^N\d/.test(l.nom); }],
+      ["Bus", function (l) { return l.agence === "CTS"; }],
+      ["Trains (SNCF)", function () { return true; }]
     ];
     var restants = lignes.map(function (l, i) { return i; });
 
@@ -639,24 +642,15 @@ var Transports = (function () {
       if (!pris.length) return;
       restants = restants.filter(function (i) { return pris.indexOf(i) === -1; });
 
-      var titre = document.createElement("h3");
-      titre.textContent = g[0];
-      corps.appendChild(titre);
-
-      var grille = document.createElement("div");
-      grille.className = "grille-lignes";
+      corps.appendChild(Outils.el("h3", null, g[0]));
+      var grille = Outils.el("div", "grille-lignes");
       pris.sort(function (a, b) {
         return lignes[a].nom.localeCompare(lignes[b].nom, "fr", { numeric: true });
       });
       pris.forEach(function (i) {
-        var bouton = document.createElement("button");
-        bouton.type = "button";
-        bouton.className = "carte-ligne";
+        var bouton = Outils.bouton(null, "carte-ligne", function () { ouvrirFicheLigne(i); });
         bouton.appendChild(badgeLigne(i));
-        var texte = document.createElement("span");
-        texte.textContent = lignes[i].desc;
-        bouton.appendChild(texte);
-        bouton.addEventListener("click", function () { ouvrirFicheLigne(i); });
+        bouton.appendChild(Outils.el("span", null, lignes[i].desc));
         grille.appendChild(bouton);
       });
       corps.appendChild(grille);
@@ -718,7 +712,6 @@ var Transports = (function () {
       basculerVisibilite();
     });
     document.getElementById("chip-lignes").addEventListener("click", ouvrirListeLignes);
-    document.getElementById("chip-tarifs").addEventListener("click", ouvrirTarifs);
     document.getElementById("chip-isolement").addEventListener("click", function () {
       isoler(null);
     });
@@ -730,6 +723,7 @@ var Transports = (function () {
     Commerces.initialiser(carte);
     Poi.initialiser(carte);
     TempsReel.initialiser();
+    Apropos.initialiser();
 
     // Écouteurs posés UNE fois : dans ajouterCouches(), rejouée à chaque
     // changement de thème, ils s'empilaient (un clic ouvrait la fiche autant
@@ -751,10 +745,11 @@ var Transports = (function () {
 
     Reseau.chargerReseauSeul().then(function () {
       ajouterCouches();
+      Apropos.signalerValidite();
 
       // arrêts et gares deviennent cherchables au même titre que les rues
       var lignes = Reseau.lignes();
-      Carte.ajouterEntreesRecherche(Reseau.stations().map(function (s, idx) {
+      Carte.definirEntreesRecherche("arrets", Reseau.stations().map(function (s, idx) {
         var refs = s[4].map(function (l) { return lignes[l].nom; }).join(" ");
         var gare = s[5] === "SNCF";
         return [s[1], s[2], s[3], "arret", gare ? "gare SNCF" : refs, idx];
@@ -764,7 +759,7 @@ var Transports = (function () {
       var differer = window.requestIdleCallback || function (f) { setTimeout(f, 2000); };
       differer(function () { Reseau.charger().catch(function () {}); });
     }).catch(function (e) {
-      console.warn("Réseau CTS indisponible :", e.message);
+      console.warn("Réseau indisponible :", e.message);
       document.getElementById("btn-transports").disabled = true;
       ["chip-itineraire", "chip-lignes"].forEach(function (id) {
         document.getElementById(id).hidden = true;
@@ -778,6 +773,7 @@ var Transports = (function () {
     fermerFiche: fermerFiche,
     ouvrirFicheStation: ouvrirFicheStation,
     ouvrirFicheLigne: ouvrirFicheLigne,
+    ouvrirTarifs: ouvrirTarifs,
     badgeLigne: badgeLigne,
     formaterHeure: formaterHeure,
     dessinerTrajet: dessinerTrajet,
@@ -785,8 +781,9 @@ var Transports = (function () {
   };
 })();
 
-/* Amorçage : ce script est chargé en dernier, `Carte`, `Reseau` et
-   `Itineraires` sont donc disponibles. On n'attend pas l'événement « load » de
-   la carte, qui suppose un premier rendu et n'arrive jamais si l'onglet reste
-   masqué ; les couches sont posées sur « styledata ». */
+/* Amorçage : ce script est chargé en dernier des modules de la carte, `Carte`,
+   `Reseau`, `Itineraires` et les autres sont donc disponibles. On n'attend pas
+   l'événement « load » de la carte, qui suppose un premier rendu et n'arrive
+   jamais si l'onglet reste masqué ; les couches sont posées sur « styledata »
+   (Carte.surStyle). */
 Transports.initialiser(Carte.instance());

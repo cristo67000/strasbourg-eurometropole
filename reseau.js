@@ -104,6 +104,42 @@ var Reseau = (function () {
     return resultat;
   }
 
+  // ---------- période couverte par les horaires embarqués ----------
+
+  var ALERTE_JOURS = 14;   // on prévient deux semaines avant la fin
+
+  function dateDepuisIso(texte) {
+    return new Date(parseInt(texte.slice(0, 4), 10), parseInt(texte.slice(4, 6), 10) - 1,
+                    parseInt(texte.slice(6, 8), 10));
+  }
+
+  /* État des horaires d'un réseau (« CTS », « SNCF ») à une date :
+       avant   — les horaires ne commencent pas encore ;
+       ok      — couverts ;
+       bientot — couverts, mais la fin est à moins de 14 jours ;
+       perime  — la période est dépassée, plus aucun passage ne sortira.
+     `null` si les données ne portent pas de période (anciens fichiers).
+     Les bornes viennent de build/reseau.py : premier et dernier jour où une
+     course circule réellement. */
+  function etatValidite(agence, date) {
+    var v = reseau && reseau.validite && reseau.validite[agence];
+    if (!v) return null;
+    var jour = iso(date);
+    var minuit = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    var reste = Math.round((dateDepuisIso(v.fin).getTime() - minuit.getTime()) / 86400000);
+    var etat = jour < v.debut ? "avant" : jour > v.fin ? "perime"
+      : reste <= ALERTE_JOURS ? "bientot" : "ok";
+    return { agence: agence, debut: v.debut, fin: v.fin, publie: v.publie || null,
+             etat: etat, jours: reste };
+  }
+
+  function validites(date) {
+    if (!reseau || !reseau.validite) return [];
+    return Object.keys(reseau.validite).sort().map(function (a) {
+      return etatValidite(a, date);
+    });
+  }
+
   // ---------- chargement ----------
   var chargementReseau = null;
 
@@ -392,6 +428,8 @@ var Reseau = (function () {
     voisins: function () { return voisins; },
     nbCourses: function () { return courses.nbCourses; },
     serviceActif: serviceActif,
+    etatValidite: etatValidite,
+    validites: validites,
     departsStation: departsStation,
     prochainsPassages: prochainsPassages,
     premiersPassages: premiersPassages,

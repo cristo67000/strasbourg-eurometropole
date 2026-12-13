@@ -1,5 +1,5 @@
 /* POI personnels (restaurants, bars, cinémas, commerces…) : appui long sur la
-   carte (ou clic droit, plus pratique au clavier/souris) pour en ajouter un.
+   carte (ou clic droit), ou bouton « Ajouter un lieu ici » du panneau.
    Stockage IndexedDB — rien n'est envoyé nulle part, tout reste sur l'appareil,
    y compris hors ligne. Export/import JSON pour la sauvegarde ou le transfert
    vers un autre téléphone. */
@@ -9,7 +9,6 @@ var Poi = (function () {
   var BASE = "strasbourg-poi";
   var STORE = "poi";
   var carte = null;
-  var visible = true;
   var baseOuverte = null;
 
   var CATEGORIES = {
@@ -85,12 +84,18 @@ var Poi = (function () {
     return expr;
   }
 
+  /* À appeler après tout ajout, modification ou suppression : met à jour la
+     couche de la carte ET les entrées de la recherche principale. */
   function rafraichirCouche() {
-    if (!carte || !carte.getSource("poi")) return Promise.resolve();
     return tout().then(function (liste) {
-      carte.getSource("poi").setData(geojson(liste));
-      appliquerFiltreCouche();
-    });
+      Carte.definirEntreesRecherche("poi", liste.map(function (p) {
+        return [p.nom, p.lat, p.lon, "poi", CATEGORIES[p.categorie].label, p.id];
+      }));
+      if (carte && carte.getSource("poi")) {
+        carte.getSource("poi").setData(geojson(liste));
+        appliquerFiltreCouche();
+      }
+    }).catch(function (e) { console.warn("Lieux personnels indisponibles :", e.message); });
   }
 
   function appliquerFiltreCouche() {
@@ -106,14 +111,12 @@ var Poi = (function () {
     if (!carte || !Carte.stylePret()) return;
     if (carte.getSource("poi")) return;
     var sombre = Carte.themeSombre();
-    var vis = visible ? "visible" : "none";
 
     carte.addSource("poi", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     carte.addLayer({
       id: "poi-points",
       type: "circle",
       source: "poi",
-      layout: { visibility: vis },
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 4, 15, 7, 17, 9],
         "circle-color": expressionCouleur(),
@@ -127,7 +130,6 @@ var Poi = (function () {
       source: "poi",
       minzoom: 14,
       layout: {
-        visibility: vis,
         "text-field": ["get", "nom"],
         "text-font": ["Noto Sans Medium"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 14, 10, 17, 13],
@@ -143,14 +145,6 @@ var Poi = (function () {
     });
 
     rafraichirCouche();
-  }
-
-  function basculerVisibilite(force) {
-    visible = typeof force === "boolean" ? force : !visible;
-    ["poi-points", "poi-noms"].forEach(function (id) {
-      if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
-    });
-    return visible;
   }
 
   // ---------- création (appui long / clic droit) ----------
@@ -288,6 +282,8 @@ var Poi = (function () {
 
     corps.appendChild(form);
 
+    champNom.focus({ preventScroll: true });
+
     if (creation) {
       var note = document.createElement("p");
       note.className = "note";
@@ -299,6 +295,9 @@ var Poi = (function () {
 
   // ---------- fiche de consultation ----------
   function etoiles(note) {
+    // une note hors bornes (ancien import non validé) ne doit pas faire
+    // échouer l'affichage de la fiche
+    note = Math.max(0, Math.min(5, Math.round(Number(note) || 0)));
     if (!note) return "";
     return "★".repeat(note) + "☆".repeat(5 - note);
   }
@@ -307,12 +306,14 @@ var Poi = (function () {
     tout().then(function (liste) {
       var poi = liste.filter(function (p) { return p.id === id; })[0];
       if (!poi) { ouvrirListe(); return; }
-      var corps = Transports.ouvrirFiche(poi.nom, CATEGORIES[poi.categorie].label);
+      var categorie = CATEGORIES[poi.categorie] || CATEGORIES.autre;
+      var corps = Transports.ouvrirFiche(poi.nom, categorie.label);
 
       if (poi.note) {
         var note = document.createElement("p");
         note.className = "note-etoiles";
         note.textContent = etoiles(poi.note);
+        note.setAttribute("aria-label", "Note : " + poi.note + " sur 5");
         corps.appendChild(note);
       }
       if (poi.commentaire) {
@@ -367,29 +368,77 @@ var Poi = (function () {
     });
   }
 
+  // Emprise de la carte (LIMITES dans app.js) : un lieu en dehors ne
+  // pourrait ni s'afficher ni servir d'arrivée à un itinéraire.
+  var EMPRISE = { sud: 48.37, nord: 48.73, ouest: 7.45, est: 7.97 };
+  var MAX_IMPORT = 2000;
+
+  /* Entrée d'un fichier importé -> objet propre, ou null si elle est
+     inutilisable. Un fichier JSON vient de n'importe où : chaque champ est
+     vérifié, borné, et rien n'en est repris tel quel. */
+  function nettoyerEntree(e) {
+    if (!e || typeof e !== "object" || typeof e.nom !== "string") return null;
+    var nom = e.nom.trim().slice(0, 60);
+    if (!nom) return null;
+    if (typeof e.lat !== "number" || typeof e.lon !== "number" ||
+        !isFinite(e.lat) || !isFinite(e.lon)) return null;
+    if (e.lat < EMPRISE.sud || e.lat > EMPRISE.nord ||
+        e.lon < EMPRISE.ouest || e.lon > EMPRISE.est) return null;
+    var note = typeof e.note === "number" && isFinite(e.note) ? Math.round(e.note) : null;
+    if (note !== null && (note < 1 || note > 5)) note = null;
+    return {
+      nom: nom,
+      categorie: Object.prototype.hasOwnProperty.call(CATEGORIES, e.categorie) ? e.categorie : "autre",
+      note: note,
+      commentaire: typeof e.commentaire === "string" ? e.commentaire.trim().slice(0, 500) : "",
+      lat: e.lat, lon: e.lon,
+      cree: typeof e.cree === "number" && isFinite(e.cree) ? e.cree : Date.now()
+    };
+  }
+
+  function cleDoublon(p) {
+    return p.nom.toLowerCase() + "|" + p.lat.toFixed(5) + "|" + p.lon.toFixed(5);
+  }
+
+  /* Tri des entrées d'un import : à ajouter, doublons, invalides. Fonction
+     pure, exposée pour les tests. */
+  function trierImport(entrees, existants) {
+    var vus = {};
+    existants.forEach(function (p) { vus[cleDoublon(p)] = true; });
+    var bilan = { ajouts: [], doublons: 0, invalides: 0, enTrop: 0 };
+    entrees.forEach(function (brut) {
+      var propre = nettoyerEntree(brut);
+      if (!propre) { bilan.invalides++; return; }
+      var cle = cleDoublon(propre);
+      if (vus[cle]) { bilan.doublons++; return; }
+      if (bilan.ajouts.length >= MAX_IMPORT) { bilan.enTrop++; return; }
+      vus[cle] = true;
+      bilan.ajouts.push(propre);
+    });
+    return bilan;
+  }
+
   function importerFichier(fichier, etat) {
     if (!fichier) return;
-    fichier.text().then(function (texte) {
-      var entrees = JSON.parse(texte);
-      if (!Array.isArray(entrees)) throw new Error("format inattendu");
-      var valides = entrees.filter(function (e) {
-        return e && typeof e.nom === "string" && typeof e.lat === "number" && typeof e.lon === "number";
-      });
-      return Promise.all(valides.map(function (e) {
-        return ajouter({
-          nom: e.nom,
-          categorie: CATEGORIES[e.categorie] ? e.categorie : "autre",
-          note: typeof e.note === "number" ? e.note : null,
-          commentaire: typeof e.commentaire === "string" ? e.commentaire : "",
-          lat: e.lat, lon: e.lon,
-          cree: typeof e.cree === "number" ? e.cree : Date.now()
-        });
-      })).then(function (ids) {
+    if (fichier.size > 2 * 1000 * 1000) {
+      etat.textContent = "Import impossible : fichier trop volumineux (2 Mo au plus).";
+      return;
+    }
+    Promise.all([fichier.text(), tout()]).then(function (r) {
+      var entrees;
+      try { entrees = JSON.parse(r[0]); } catch (e) { throw new Error("ce n'est pas un fichier JSON lisible"); }
+      if (!Array.isArray(entrees)) throw new Error("le fichier ne contient pas une liste de lieux");
+      var bilan = trierImport(entrees, r[1]);
+      return Promise.all(bilan.ajouts.map(ajouter)).then(function () {
+        var morceaux = [bilan.ajouts.length + (bilan.ajouts.length > 1 ? " lieux importés" : " lieu importé")];
+        if (bilan.doublons) morceaux.push(bilan.doublons + " déjà présent(s)");
+        if (bilan.invalides) morceaux.push(bilan.invalides + " ignoré(s) car invalides ou hors de la carte");
+        if (bilan.enTrop) morceaux.push(bilan.enTrop + " en trop (limite de " + MAX_IMPORT + ")");
         rafraichirCouche();
-        ouvrirListe(ids.length + " POI importés.");
+        ouvrirListe(morceaux.join(", ") + ".");
       });
     }).catch(function (e) {
-      if (etat) etat.textContent = "Import impossible : " + e.message;
+      if (etat) etat.textContent = "Import impossible : " + e.message + ".";
     });
   }
 
@@ -405,8 +454,12 @@ var Poi = (function () {
         var chip = document.createElement("button");
         chip.type = "button";
         chip.className = "chip" + (filtresActifs[c] ? " actif" : "");
+        chip.setAttribute("aria-pressed", String(!!filtresActifs[c]));
         chip.style.borderColor = CATEGORIES[c].couleur;
-        if (filtresActifs[c]) chip.style.background = CATEGORIES[c].couleur;
+        if (filtresActifs[c]) {
+          chip.style.background = CATEGORIES[c].couleur;
+          chip.style.color = Outils.texteLisible(CATEGORIES[c].couleur, "#ffffff");
+        }
         chip.textContent = CATEGORIES[c].label;
         chip.addEventListener("click", function () {
           filtresActifs[c] = !filtresActifs[c];
@@ -419,6 +472,12 @@ var Poi = (function () {
 
       var actions = document.createElement("div");
       actions.className = "actions";
+      // l'appui long sur la carte reste le geste le plus direct, mais rien
+      // ne l'annonçait : ce bouton fait la même chose au centre de la carte
+      actions.appendChild(Outils.bouton("Ajouter un lieu ici", "btn-principal", function () {
+        var centre = carte.getCenter();
+        ouvrirFormulaire(null, { lat: centre.lat, lon: centre.lng });
+      }));
       var btnExport = document.createElement("button");
       btnExport.type = "button";
       btnExport.textContent = "Exporter (JSON)";
@@ -453,8 +512,9 @@ var Poi = (function () {
       if (!liste.length) {
         var vide = document.createElement("p");
         vide.className = "note";
-        vide.textContent = "Aucun POI pour l'instant. Appui long sur la carte " +
-          "(ou clic droit) pour ajouter un restaurant, un bar, un cinéma…";
+        vide.textContent = "Aucun lieu pour l'instant. « Ajouter un lieu ici » le place " +
+          "au centre de la carte ; un appui long sur la carte (ou un clic droit) le " +
+          "place à l'endroit précis.";
         corps.appendChild(vide);
       } else if (!affiches.length) {
         var masque = document.createElement("p");
@@ -468,7 +528,7 @@ var Poi = (function () {
           bouton.className = "carte-ligne";
           var pastille = document.createElement("span");
           pastille.className = "pastille-cat";
-          pastille.style.background = CATEGORIES[p.categorie].couleur;
+          pastille.style.background = (CATEGORIES[p.categorie] || CATEGORIES.autre).couleur;
           bouton.appendChild(pastille);
           var nom = document.createElement("span");
           nom.textContent = p.nom + (p.note ? "  " + etoiles(p.note) : "");
@@ -496,13 +556,14 @@ var Poi = (function () {
       carte.on("mouseleave", couche, function () { carte.getCanvas().style.cursor = ""; });
     });
     Carte.surStyle(ajouterCouches);
+    rafraichirCouche();   // entrées de recherche, même si la couche tarde
   }
 
   return {
     initialiser: initialiser,
     ouvrirListe: ouvrirListe,
     ouvrirFiche: ouvrirFiche,
-    basculerVisibilite: basculerVisibilite,
+    trierImport: trierImport,   // exposé pour les tests
     categories: function () { return CATEGORIES; }
   };
 })();
