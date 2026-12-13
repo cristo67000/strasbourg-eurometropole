@@ -15,11 +15,13 @@ Produit data/cts-traces.geojson.
 Usage : python build/traces.py
 """
 import json
+import time
 import math
 import sys
 from pathlib import Path
 
 import overpass
+import version
 
 RACINE = Path(__file__).resolve().parent.parent
 DATA = RACINE / "data"
@@ -165,13 +167,18 @@ def recuperer(mode):
 
 
 def couleurs_gtfs():
-    """nom de ligne -> (couleur, type) d'après cts-reseau.json."""
-    chemin = DATA / "cts-reseau.json"
+    """nom de ligne -> (couleur, type) d'après data/reseau.json (lignes CTS).
+
+    Ce script lisait encore « cts-reseau.json », supprimé quand les réseaux
+    CTS et SNCF ont été réunis : faute de le trouver, il peignait en silence
+    tous les tracés en gris. Sans reseau.json, on s'arrête donc.
+    """
+    chemin = DATA / "reseau.json"
     if not chemin.exists():
-        print("  (cts-reseau.json absent : couleurs par défaut)")
-        return {}
+        raise SystemExit("data/reseau.json absent : lancer build/reseau.py d'abord")
     reseau = json.loads(chemin.read_text(encoding="utf-8"))
-    return {l["nom"]: (l["couleur"], l["type"]) for l in reseau["lignes"]}
+    return {l["nom"]: (l["couleur"], l["type"]) for l in reseau["lignes"]
+            if l.get("agence") == "CTS"}
 
 
 def main():
@@ -237,8 +244,17 @@ def main():
     points = sum(len(t["geometry"]["coordinates"]) for t in traces)
     print(f"\n{len(traces)} tracés, {points} points -> {chemin.name} "
           f"({chemin.stat().st_size / 1e6:.2f} Mo)")
+    version.maj_sous("reseau", "traces", {
+        "source": "relations OpenStreetMap (operator=Compagnie des Transports Strasbourgeois) — ODbL",
+        "date": time.strftime("%Y-%m-%d"),
+        "polylignes": len(traces),
+        "points": points,
+        "remarque": "tracés tirés d'OSM ; le réseau SNCF n'a pas de tracé",
+    })
     return 0
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")   # accents lisibles sous Windows
     sys.exit(main())

@@ -8,15 +8,15 @@ tronçons portant le même nom en « rues » distinctes par commune approchée
 """
 import json
 import math
-import urllib.request
+import sys
+import time
 from pathlib import Path
 
-BBOX = "48.40,7.50,48.70,7.92"  # sud, ouest, nord, est
-MIROIRS = [
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter",
-]
+import overpass
+import version
+
+# emprise définie une seule fois, dans overpass.py (calée sur les tuiles)
+BBOX = "%s,%s,%s,%s" % overpass.BBOX
 OUT = Path(__file__).resolve().parent.parent / "data" / "rues.json"
 
 QUERY = f"""
@@ -30,21 +30,7 @@ out tags center;
 
 
 def fetch():
-    derniere_erreur = None
-    for url in MIROIRS:
-        req = urllib.request.Request(
-            url,
-            data=("data=" + urllib.parse.quote(QUERY)).encode(),
-            headers={"User-Agent": "strasbourg-eurometropole-build/1.0"},
-        )
-        try:
-            print(f"Interrogation de {url} ...")
-            with urllib.request.urlopen(req, timeout=300) as r:
-                return json.load(r)
-        except Exception as e:  # 504, timeout... on passe au miroir suivant
-            derniere_erreur = e
-            print(f"  échec : {e}")
-    raise derniere_erreur
+    return overpass.interroger(QUERY)
 
 
 def dist_km(a, b):
@@ -110,7 +96,15 @@ def main():
         encoding="utf-8",
     )
     print(f"{len(rues)} noms de rues, {len(entries)} entrées -> {OUT}")
+    version.maj("rues", {
+        "source": "Overpass API (OpenStreetMap) — ODbL",
+        "date": time.strftime("%Y-%m-%d"),
+        "noms": len(rues) + len({nom for nom, _la, _lo in lieux}),
+        "entrees": len(entries),
+    })
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")   # accents lisibles sous Windows
     main()

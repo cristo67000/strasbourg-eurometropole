@@ -1,5 +1,5 @@
 {
-  "build": "2026-12-13.f8989dd2",
+  "build": "2026-12-13.082fe605",
   "fichiers": [
     "index.html",
     "style.css",
@@ -40,6 +40,7 @@
     "icons/icon-512.png",
     "icons/icon-maskable-512.png",
     "img/musees/aubette-1928.webp",
+    "img/musees/cabinet-des-estampes-et-des-dessins.webp",
     "img/musees/mm-park-france.webp",
     "img/musees/musee-alsacien.webp",
     "img/musees/musee-archeologique.webp",
@@ -49,7 +50,7 @@
     "img/musees/musee-des-arts-decoratifs.webp",
     "img/musees/musee-des-beaux-arts.webp",
     "img/musees/musee-historique.webp",
-    "img/musees/musee-tomi-ungerer-centre-international-de-l-illustration.webp",
+    "img/musees/musee-tomi-ungerer.webp",
     "img/musees/musee-wurth.webp",
     "assets/glyphs/OFL.txt",
     "assets/glyphs/Noto Sans Italic/0-255.pbf",

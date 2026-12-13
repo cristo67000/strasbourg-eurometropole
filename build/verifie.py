@@ -351,6 +351,16 @@ def main():
               f"{traces.stat().st_size / 1e6:.2f} Mo")
         if manquantes:
             alerte(f"{len(manquantes)} ligne(s) sans tracé : {manquantes}")
+        # les tracés portent la couleur de leur ligne : un tracé gris alors
+        # que la ligne a une couleur signale un traces.py lancé sans réseau
+        couleurs = {l["nom"]: l["couleur"].lower() for l in lignes if l.get("agence") == "CTS"}
+        faux = sorted({f["properties"]["ref"] for f in g["features"]
+                       if f["properties"]["ref"] in couleurs
+                       and f["properties"].get("couleur", "").lower() != couleurs[f["properties"]["ref"]]})
+        if faux:
+            erreur(f"{len(faux)} tracé(s) sans la couleur de leur ligne : {faux[:6]}")
+        else:
+            print("  chaque tracé porte la couleur de sa ligne")
     else:
         alerte("cts-traces.geojson absent (lancer build/traces.py)")
 

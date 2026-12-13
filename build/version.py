@@ -33,3 +33,11 @@ def maj(section, valeurs, conserver=()):
     contenu[section] = nouvelle
     ecrire(contenu)
     print(f"  version.json : section « {section} » mise à jour")
+
+
+def maj_sous(section, cle, valeurs):
+    """Remplace la seule sous-section `cle` de `section` (ex. reseau.traces)."""
+    contenu = lire()
+    contenu.setdefault(section, {})[cle] = dict(valeurs)
+    ecrire(contenu)
+    print(f"  version.json : « {section}.{cle} » mis à jour")

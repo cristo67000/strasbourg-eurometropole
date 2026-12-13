@@ -1,8 +1,9 @@
 {
-  "build": "2026-12-13.f8989dd2",
+  "build": "2026-12-13.082fe605",
   "tuiles": {
-    "source": "https://build.protomaps.com/20260724.pmtiles",
-    "donnees_osm": "2026-07-24",
+    "source": "https://build.protomaps.com/20261213.pmtiles",
+    "licence": "données © contributeurs OpenStreetMap (ODbL), tuiles Protomaps",
+    "donnees_osm": "2026-12-13",
     "bbox": [
       7.5,
       48.4,
@@ -12,10 +13,10 @@
     "zoom_max": 15
   },
   "rues": {
-    "source": "Overpass API (OpenStreetMap)",
-    "date": "2026-07-24",
-    "noms": 6010,
-    "entrees": 9476
+    "source": "Overpass API (OpenStreetMap) — ODbL",
+    "date": "2026-12-13",
+    "noms": 6163,
+    "entrees": 9471
   },
   "reseau": {
     "cts": {
@@ -44,11 +45,11 @@
       "remarque": "flux national filtré à l'emprise des tuiles ; les gares hors emprise restent citées comme destinations ; la SNCF ne garantit le périmètre de ce flux que pour TGV et Intercités"
     },
     "traces": {
-      "source": "relations OpenStreetMap (operator=Compagnie des Transports Strasbourgeois)",
-      "date": "2026-07-25",
-      "polylignes": 57,
-      "points": 5455,
-      "remarque": "le GTFS CTS ne fournit pas shapes.txt ; le réseau SNCF n'a pas de tracé"
+      "source": "relations OpenStreetMap (operator=Compagnie des Transports Strasbourgeois) — ODbL",
+      "date": "2026-12-13",
+      "polylignes": 63,
+      "points": 5652,
+      "remarque": "tracés tirés d'OSM ; le réseau SNCF n'a pas de tracé"
     }
   },
   "musees": {
@@ -57,29 +58,30 @@
       "ville": "data.strasbourg.eu, jeu « lieux_culture » (description, lien officiel)",
       "photos": "Wikimedia Commons via Wikidata P18, crédit par photo"
     },
-    "releve": "2026-07-26",
+    "releve": "2026-12-13",
     "lieux": 33,
     "avec_horaires": 22,
     "avec_description": 17,
-    "avec_photo": 12,
+    "avec_photo": 13,
+    "en_allemagne": 6,
     "remarque": "aucun tarif publié : le jeu officiel n'en fournit aucun, on n'invente rien"
   },
   "commerces": {
-    "source": "OpenStreetMap (position, horaires, site web, description)",
-    "releve": "2026-07-28",
-    "lieux": 1770,
-    "restaurant": 1094,
-    "cafe": 183,
-    "bar": 155,
-    "post_office": 75,
+    "source": "OpenStreetMap (position, horaires, site web, description) — ODbL",
+    "releve": "2026-12-13",
+    "lieux": 1779,
+    "bar": 150,
     "books": 38,
-    "library": 45,
-    "pharmacy": 155,
-    "organic": 25,
-    "avec_horaires": 1030,
-    "avec_site": 721,
-    "avec_description": 860,
-    "correctifs_manuels": "1 doublon écarté et 1 horaire corrigé (Médiathèque Olympe de Gouges), voir build/commerces.py",
-    "remarque": "clic sur les points affichés par le fond de carte (couche pois) pour les 6 premières catégories ; pharmacies et épiceries bio sur une couche de marqueurs dédiée (absentes du fond de carte) ; épicerie bio = organic=only sur un shop=supermarket/convenience, jamais organic=yes (grandes surfaces classiques) ; horaires résumés en français (Musees.resume), exceptions à date absolue expirées ignorées automatiquement"
+    "cafe": 181,
+    "library": 47,
+    "organic": 22,
+    "pharmacy": 154,
+    "post_office": 73,
+    "restaurant": 1114,
+    "avec_horaires": 1079,
+    "avec_site": 806,
+    "avec_description": 873,
+    "en_allemagne": 192,
+    "correctifs_manuels": "1 doublon écarté et 1 horaire corrigé (Médiathèque Olympe de Gouges), voir build/commerces.py"
   }
 }

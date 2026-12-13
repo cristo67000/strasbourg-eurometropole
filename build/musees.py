@@ -33,6 +33,7 @@ import urllib.request
 from pathlib import Path
 
 import overpass
+import version
 
 RACINE = Path(__file__).resolve().parent.parent
 DATA = RACINE / "data"
@@ -55,16 +56,18 @@ LARGEUR_PHOTO = 720       # largeur des vignettes embarquées
 MOTS_VIDES = {"le", "la", "les", "de", "des", "du", "d", "l", "et", "a", "au",
               "aux", "musee", "museum", "centre", "maison", "strasbourg"}
 
-REQUETE = """
-[out:json][timeout:200];
-(
-  nwr[tourism=museum](%f,%f,%f,%f);
-  nwr[tourism=aquarium](%f,%f,%f,%f);
-  nwr[amenity=planetarium](%f,%f,%f,%f);
-  nwr[tourism=gallery][name](%f,%f,%f,%f);
-);
-out tags center;
-"""
+SELECTEURS = [
+    "nwr[tourism=museum]",
+    "nwr[tourism=aquarium]",
+    "nwr[amenity=planetarium]",
+    "nwr[tourism=gallery][name]",
+]
+
+REQUETE = (
+    "[out:json][timeout:200];\n(\n"
+    + "\n".join("  %s(%%f,%%f,%%f,%%f);" % s for s in SELECTEURS)
+    + "\n);\nout tags center;\n"
+)
 
 
 # ---------------------------------------------------------------- utilitaires
@@ -148,8 +151,9 @@ def json_distant(url, params=None, essais=3):
 
 def lire_osm():
     bbox = overpass.BBOX
-    requete = REQUETE % (bbox * 4)
+    requete = REQUETE % (bbox * len(SELECTEURS))
     data = overpass.interroger(requete)
+    frontiere = overpass.frontiere()
     lieux = []
     for e in data["elements"]:
         t = e.get("tags", {})
@@ -172,6 +176,8 @@ def lire_osm():
             "fauteuil": t.get("wheelchair"),
             "osm": f"{e['type']}/{e['id']}",
         })
+        if overpass.en_allemagne(lieux[-1]["lat"], lieux[-1]["lon"], frontiere):
+            lieux[-1]["pays"] = "DE"   # jours fériés du Bade-Wurtemberg
     print(f"  {len(lieux)} lieux OSM, dont "
           f"{sum(1 for l in lieux if l['horaires'])} avec horaires")
     return lieux
@@ -399,8 +405,24 @@ def main():
     print(f"  {sum(1 for l in lieux if l['horaires'])} avec horaires, "
           f"{sum(1 for l in lieux if l.get('description'))} avec description, "
           f"{sum(1 for l in lieux if l.get('photo'))} avec photo")
+    version.maj("musees", {
+        "sources": {
+            "osm": "OpenStreetMap (position, horaires, accessibilité)",
+            "ville": "data.strasbourg.eu, jeu « lieux_culture » (description, lien officiel)",
+            "photos": "Wikimedia Commons via Wikidata P18, crédit par photo",
+        },
+        "releve": sortie["releve"],
+        "lieux": len(lieux),
+        "avec_horaires": sum(1 for l in lieux if l["horaires"]),
+        "avec_description": sum(1 for l in lieux if l.get("description")),
+        "avec_photo": sum(1 for l in lieux if l.get("photo")),
+        "en_allemagne": sum(1 for l in lieux if l.get("pays") == "DE"),
+        "remarque": "aucun tarif publié : le jeu officiel n'en fournit aucun, on n'invente rien",
+    })
     return 0
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")   # accents lisibles sous Windows
     sys.exit(main())
