@@ -5,15 +5,13 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { lancer, serveur, optionsMobile, pret, CAPTURES, RACINE, ECRANS, THEMES } from './outils.mjs';
+import { lancer, serveur, optionsMobile, pret, mardiCouvert, CAPTURES, ECRANS, THEMES } from './outils.mjs';
 
 let srv, nav;
 before(async () => { srv = await serveur(8144); nav = await lancer(); fs.mkdirSync(CAPTURES, { recursive: true }); });
 after(async () => { await nav.close(); await srv.arreter(); });
 
-const validite = JSON.parse(fs.readFileSync(path.join(RACINE, 'data', 'reseau.json'), 'utf8')).validite;
-// un mardi à 15 h dans la période couverte
-const mardi = (() => { const v = validite.CTS.debut; const d = new Date(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6, 8) + 21, 15, 0); while (d.getDay() !== 2) d.setDate(d.getDate() + 1); return d; })();
+const mardi = mardiCouvert();
 const PLACE_KLEBER = { latitude: 48.5835, longitude: 7.7458 };
 
 for (const [largeur, hauteur] of ECRANS) {
@@ -70,6 +68,9 @@ for (const [largeur, hauteur] of ECRANS) {
       });
 
       await t.test('ajouter un POI : appui long, nom, « Ajouter » — puis le retrouver dans la recherche', async () => {
+        await page.locator('#chip-poi').tap();
+        await page.locator('.chips-filtre').waitFor();
+        assert.doesNotMatch(await page.locator('#fiche-corps').innerText(), /\[object/);
         await page.locator('#fiche-fermer').tap();
         const cdp = await ctx.newCDPSession(page);
         const point = { x: Math.round(largeur * 0.4), y: Math.round(hauteur * 0.6) };

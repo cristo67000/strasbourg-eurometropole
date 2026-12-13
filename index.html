@@ -54,12 +54,14 @@
               aria-label="Plus : tarifs, carte hors ligne, thème, à propos">⋯</button>
     </div>
     <nav id="chips" aria-label="Rubriques">
+      <!-- alertes en tête : à 360 px, quatre rubriques remplissent la ligne,
+           et un chip placé après elles serait hors de l'écran -->
+      <button id="chip-validite" type="button" class="chip alerte" hidden></button>
+      <button id="chip-isolement" type="button" class="chip actif" hidden></button>
       <button id="chip-itineraire" type="button" class="chip primaire">Itinéraire</button>
       <button id="chip-musees" type="button" class="chip">Musées</button>
       <button id="chip-lignes" type="button" class="chip">Lignes</button>
       <button id="chip-poi" type="button" class="chip">Mes POI</button>
-      <button id="chip-validite" type="button" class="chip alerte" hidden></button>
-      <button id="chip-isolement" type="button" class="chip actif" hidden></button>
     </nav>
     <div id="avis" role="status" hidden></div>
     <div id="etat-connexion" role="status" hidden>Hors ligne</div>
@@ -87,7 +89,8 @@
        s'exécutent dans l'ordre du document une fois celui-ci lu.
        Ordre imposé par les dépendances : outils.js d'abord, app.js expose
        Carte, reseau.js les données, itineraires.js le calcul, horaires.js les
-       horaires d'ouverture ; transports.js amorce l'ensemble. -->
+       horaires d'ouverture ; transports.js, en dernier, amorce l'ensemble
+       (tous les modules qu'il initialise doivent donc être chargés avant lui). -->
   <script defer src="outils.js"></script>
   <script defer src="app.js"></script>
   <script defer src="reseau.js"></script>
@@ -97,8 +100,8 @@
   <script defer src="commerces.js"></script>
   <script defer src="poi.js"></script>
   <script defer src="temps-reel.js"></script>
+  <script defer src="pwa.js"></script>
   <script defer src="apropos.js"></script>
   <script defer src="transports.js"></script>
-  <script defer src="pwa.js"></script>
 </body>
 </html>

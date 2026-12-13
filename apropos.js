@@ -48,8 +48,10 @@ var Apropos = (function () {
     var chip = document.getElementById("chip-validite");
     var soucis = Reseau.validites(new Date()).filter(function (v) { return v.etat !== "ok"; });
     if (!soucis.length) { chip.hidden = true; return; }
-    var perime = soucis.some(function (v) { return v.etat === "perime" || v.etat === "avant"; });
-    chip.textContent = perime ? "⚠ Horaires périmés" : "⚠ Horaires bientôt périmés";
+    var perime = soucis.some(function (v) { return v.etat === "perime"; });
+    var avant = soucis.some(function (v) { return v.etat === "avant"; });
+    chip.textContent = perime ? "⚠ Horaires périmés"
+      : avant ? "⚠ Horaires pas encore valables" : "⚠ Horaires bientôt périmés";
     chip.hidden = false;
   }
 
@@ -178,6 +180,10 @@ var Apropos = (function () {
   function initialiser() {
     document.getElementById("chip-plus").addEventListener("click", ouvrirPlus);
     document.getElementById("chip-validite").addEventListener("click", ouvrirApropos);
+    // appli laissée ouverte puis reprise un autre jour : l'alerte doit suivre
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && Reseau.reseauPret()) signalerValidite();
+    });
     window.addEventListener("online", afficherConnexion);
     window.addEventListener("offline", afficherConnexion);
     afficherConnexion();

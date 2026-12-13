@@ -1,7 +1,7 @@
 /* Couche de données du réseau CTS, partagée par transports.js (fiches arrêt)
    et itineraires.js (calcul d'itinéraires).
 
-   Décode cts-courses.json : 255 motifs de desserte, chacun portant ses profils
+   Décode courses.json : les motifs de desserte, chacun portant ses profils
    horaires (écarts en minutes depuis le premier arrêt) et ses courses réduites
    à un triplet calendrier / heure de départ / profil. Tout le calcul horaire
    se fait localement, sans aucun accès réseau. */
@@ -42,8 +42,8 @@ var Reseau = (function () {
   }
 
   // ---------- état ----------
-  var reseau = null;      // cts-reseau.json
-  var courses = null;     // cts-courses.json décodé
+  var reseau = null;      // reseau.json
+  var courses = null;     // courses.json décodé
   var chargement = null;
   var motifsParStation = null;   // idxStation -> [[idxMotif, position], …]
   var voisins = null;            // idxStation -> [[idxStation, minutes], …]
@@ -153,6 +153,9 @@ var Reseau = (function () {
         return r.json();
       })
       .then(function (d) { reseau = d; return d; });
+    // un échec (réseau coupé avant la mise en cache) ne doit pas condamner les
+    // essais suivants jusqu'au rechargement de la page
+    chargementReseau.catch(function () { chargementReseau = null; });
     return chargementReseau;
   }
 
@@ -169,6 +172,7 @@ var Reseau = (function () {
       decoder();
       return { reseau: reseau, courses: courses };
     });
+    chargement.catch(function () { chargement = null; });
     return chargement;
   }
 
@@ -264,7 +268,9 @@ var Reseau = (function () {
      de 24 h dans le GTFS, sont reprises avec leur horaire ramené à aujourd'hui. */
   function prochainsPassages(idxStation, maintenant, fenetre) {
     var minuteCourante = minuteDuJour(maintenant);
-    var hier = new Date(maintenant.getTime() - 86400000);
+    // « - 24 h » tomberait sur le mauvais jour une heure par an, au changement d'heure
+    var hier = new Date(maintenant.getTime());
+    hier.setDate(hier.getDate() - 1);
     var groupes = {};
 
     function ajouter(ligne, dest, reste, heure) {
@@ -296,7 +302,8 @@ var Reseau = (function () {
      destination lors du prochain jour desservi (recherche sur une semaine). */
   function premiersPassages(idxStation, depuis) {
     for (var delta = 1; delta <= 7; delta++) {
-      var jour = new Date(depuis.getTime() + delta * 86400000);
+      var jour = new Date(depuis.getTime());
+      jour.setDate(jour.getDate() + delta);
       var departs = departsStation(idxStation, jour);
       if (!departs.length) continue;
       var groupes = {};

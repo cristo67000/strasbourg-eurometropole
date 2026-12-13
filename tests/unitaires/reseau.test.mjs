@@ -52,7 +52,7 @@ test('formaterHeure ramène les heures au-delà de 24 h', () => {
   assert.equal(R.formaterHeure(485), '08:05');
 });
 
-test('codec : ce que Python encode, le JavaScript le décode', () => {
+test('codec : ce que Python encode, le JavaScript le décode', async () => {
   const valeurs = [0, 3, 31, 32, 480, 1530, 70000];
   const py = execFileSync('python', ['-c',
     'import sys, json; sys.path.insert(0, sys.argv[1]); import codec; v = json.loads(sys.argv[2]);' +
@@ -61,11 +61,19 @@ test('codec : ce que Python encode, le JavaScript le décode', () => {
   const [suite, entiers] = JSON.parse(py);
   assert.equal(suite, encoderSuite(valeurs));
   assert.equal(entiers, valeurs.map(encoderEntier).join(''));
-  // le décodeur de reseau.js est privé : on le vérifie à travers un motif chargé
+  // le décodeur de reseau.js est privé : on lui fait lire, dans un réseau
+  // rechargé, des horaires encodés par Python
   const fichiers = reseauEssai();
-  fichiers['data/courses.json'].motifs[0].c[0][1] = suite.slice(0, 0) + encoderSuite([480, 500, 1530]);
-  assert.deepEqual(plat(R.motifs()[0].courses[0].bases), [480, 500, 1530]);
-  assert.deepEqual(plat(R.motifs()[0].stations), [0, 1, 2]);
+  const horaires = [300, 485, 1530, 1700];
+  const encodes = JSON.parse(execFileSync('python', ['-c',
+    'import sys, json; sys.path.insert(0, sys.argv[1]); import codec; v = json.loads(sys.argv[2]);' +
+    'print(json.dumps([codec.encoder_suite(v), "".join(codec.encoder_entier(0) for _ in v)]))',
+    path.join(RACINE, 'build'), JSON.stringify(horaires)], { encoding: 'utf8' }));
+  fichiers['data/courses.json'].motifs[0].c[0] = [0, encodes[0], encodes[1]];
+  const autre = contexte(['reseau.js'], fichiers).Reseau;
+  await autre.charger();
+  assert.deepEqual(plat(autre.motifs()[0].courses[0].bases), horaires);
+  assert.deepEqual(plat(autre.motifs()[0].stations), [0, 1, 2]);
 });
 
 test('D4 — état de validité des horaires : avant, ok, bientôt, périmé', () => {

@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { lancer, serveur, optionsMobile, pret, indexStation, axeSource, RACINE, CAPTURES, ECRANS, THEMES } from './outils.mjs';
+import { lancer, serveur, optionsMobile, pret, indexStation, axeSource, mardiCouvert, RACINE, CAPTURES, ECRANS, THEMES } from './outils.mjs';
 
 let srv, nav;
 before(async () => { srv = await serveur(8143); nav = await lancer(); fs.mkdirSync(CAPTURES, { recursive: true }); });
@@ -14,8 +14,7 @@ after(async () => { await nav.close(); await srv.arreter(); });
 const validite = JSON.parse(fs.readFileSync(path.join(RACINE, 'data', 'reseau.json'), 'utf8')).validite;
 const jour = (iso, decalage, heure = 10) => new Date(+iso.slice(0, 4), +iso.slice(4, 6) - 1, +iso.slice(6, 8) + decalage, heure, 0);
 const fr = (iso) => `${iso.slice(6, 8)}/${iso.slice(4, 6)}/${iso.slice(0, 4)}`;
-// un mardi à 15 h, bien à l'intérieur de la période couverte par les deux réseaux
-const mardi = (() => { const d = jour(validite.CTS.debut, 21, 15); while (d.getDay() !== 2) d.setDate(d.getDate() + 1); return d; })();
+const mardi = mardiCouvert();
 
 async function ouvrir(options = {}, quand = mardi) {
   const ctx = await nav.newContext({ ...optionsMobile(), ...options });
@@ -112,7 +111,9 @@ test('U3 — fiche arrêt : les prochains passages sont visibles sans défiler',
 test('D4 — fin de validité proche : chip d\'alerte et avertissement dans la fiche', async () => {
   const { ctx, page } = await ouvrir({}, jour(validite.CTS.fin, -5));
   await page.waitForFunction(() => !document.getElementById('chip-validite').hidden);
-  assert.match(await page.locator('#chip-validite').textContent(), /Horaires/);
+  assert.match(await page.locator('#chip-validite').textContent(), /Horaires (bientôt )?périmés/);
+  const boite = await page.locator('#chip-validite').boundingBox();
+  assert.ok(boite.x >= 0 && boite.x + boite.width <= 360, `l'alerte est dans l'écran (de ${Math.round(boite.x)} à ${Math.round(boite.x + boite.width)} px)`);
   await ficheStation(page, 'République');
   const texte = await texteFiche(page);
   assert.match(texte, new RegExp(`s'arrêtent dans 5 jours \\(le ${fr(validite.CTS.fin)}\\)`));
@@ -128,7 +129,8 @@ test('D4 — période dépassée : message clair dans la fiche et dans l\'itiné
   await ficheStation(page, 'République');
   let texte = await texteFiche(page);
   assert.match(texte, new RegExp(`Les horaires CTS enregistrés dans l'appli s'arrêtent au ${fr(validite.CTS.fin)}`));
-  assert.doesNotMatch(texte, /Aucun passage connu/);
+  assert.equal(await page.locator('#fiche-corps .passage').count(), 0, 'aucun passage affiché après la fin de validité');
+  assert.doesNotMatch(texte, /Aucun passage prévu|Plus de passage/);
   await page.screenshot({ path: path.join(CAPTURES, 'validite-perimee.png') });
   await ficheStation(page, 'Strasbourg', 'SNCF');
   assert.match(await texteFiche(page), new RegExp(`Les horaires SNCF enregistrés dans l'appli s'arrêtent au ${fr(validite.SNCF.fin)}`));

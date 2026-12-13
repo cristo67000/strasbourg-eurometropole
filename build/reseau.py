@@ -26,8 +26,9 @@ pas fusionnées avec les arrêts CTS voisins (les noms diffèrent : « Strasbour
 côté SNCF, « Gare Centrale » côté CTS) ; ce sont les correspondances à pied,
 calculées sur l'ensemble, qui les relient.
 
-Le GTFS CTS ne contient pas shapes.txt : les tracés des lignes sont produits
-séparément par build/traces.py depuis les relations OpenStreetMap.
+Les tracés des lignes sont produits séparément par build/traces.py depuis les
+relations OpenStreetMap : le GTFS CTS ne contenait pas shapes.txt jusqu'en
+décembre 2026 (il en fournit un depuis, non utilisé pour l'instant).
 """
 import argparse
 import csv
@@ -175,7 +176,11 @@ def lire_services(zf, prefixe):
                   "plus": [], "sauf": []}
         )
         (s["plus"] if r["exception_type"] == "1" else s["sauf"]).append(r["date"])
-        if r["exception_type"] == "1":
+        # Les bornes ne s'élargissent que pour un service défini par dates
+        # seules (SNCF). Pour un service à jours de semaine, élargir la plage
+        # jusqu'à une date ajoutée ferait circuler ses courses tous les jours
+        # intermédiaires ; la date ajoutée est de toute façon lue à part.
+        if r["exception_type"] == "1" and not s["jours"]:
             s["debut"] = min(s["debut"], r["date"])
             s["fin"] = max(s["fin"], r["date"])
     return services

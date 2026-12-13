@@ -60,6 +60,22 @@ var Pwa = (function () {
     });
   }
 
+  /* Vrai si la page n'est contrôlée par aucun service worker, ou par celui de
+     cette version. Juste après une publication, l'ANCIEN service worker
+     contrôle encore la page : il ne connaît pas le paramètre `telechargement`
+     et répondrait au téléchargement de la carte avec sa propre copie. Il ne
+     répond pas non plus à cette question — d'où le délai. */
+  function serviceWorkerAJour() {
+    var controleur = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (!controleur) return Promise.resolve(true);
+    return new Promise(function (resolve) {
+      var canal = new MessageChannel();
+      var minuteur = setTimeout(function () { resolve(false); }, 1500);
+      canal.port1.onmessage = function () { clearTimeout(minuteur); resolve(true); };
+      controleur.postMessage({ type: "version" }, [canal.port2]);
+    });
+  }
+
   function avertirServiceWorker() {
     if (navigator.serviceWorker && navigator.serviceWorker.controller) {
       navigator.serviceWorker.controller.postMessage({ type: "tuiles-modifiees" });
@@ -220,37 +236,52 @@ var Pwa = (function () {
       });
     }
 
-    function rafraichir() {
+    /* `misAJour` : la carte vient d'être remplacée. La page en cours a encore
+       en mémoire l'index de l'ancienne (pmtiles.js) : il faut recharger. */
+    function rafraichir(misAJour) {
       actions.textContent = "";
       barre.hidden = true;
       if (!support()) {
         etat.textContent = "Ce navigateur ne permet pas le mode hors ligne.";
         return;
       }
-      Promise.all([carteInstallee(), marqueurLocal(), versionDistante()]).then(function (r) {
-        var installee = r[0], local = r[1], distant = r[2];
+      Promise.all([carteInstallee(), marqueurLocal(), versionDistante(), serviceWorkerAJour()]).then(function (r) {
+        var installee = r[0], local = r[1], distant = r[2], aJour = r[3];
         if (!installee) {
           etat.textContent = "Le fond de carte (environ 30 Mo) n'est pas encore installé : " +
             "sans lui, la carte a besoin du réseau pour s'afficher. Les horaires, la " +
             "recherche et les itinéraires fonctionnent déjà hors ligne.";
-          bouton("Installer la carte hors ligne", function () { lancerInstallation(); });
+          bouton("Installer la carte hors ligne", function () { lancerInstallation(false); });
         } else {
           var perime = local && distant && local.donnees_osm !== distant.donnees_osm;
-          etat.textContent = perime
-            ? "Carte installée (données du " + local.donnees_osm + "), mais une version plus " +
-              "récente existe (" + distant.donnees_osm + ")."
-            : "Carte installée : disponible hors ligne" +
-              (local && local.donnees_osm ? " (données du " + local.donnees_osm + ")." : ".");
-          if (perime) bouton("Mettre à jour la carte", function () { lancerInstallation(); });
+          if (misAJour === true) {
+            etat.textContent = "Carte installée : disponible hors ligne (données du " +
+              local.donnees_osm + "). Rechargez l'appli pour l'afficher.";
+            bouton("Recharger l'appli", function () { location.reload(); });
+          } else if (perime && !aJour) {
+            etat.textContent = "Carte installée (données du " + local.donnees_osm + "). Une " +
+              "version plus récente existe, mais l'appli doit d'abord être rechargée : " +
+              "touchez « Recharger » dans le bandeau « Nouvelle version disponible ».";
+          } else {
+            etat.textContent = perime
+              ? "Carte installée (données du " + local.donnees_osm + "), mais une version plus " +
+                "récente existe (" + distant.donnees_osm + ")."
+              : "Carte installée : disponible hors ligne" +
+                (local && local.donnees_osm ? " (données du " + local.donnees_osm + ")." : ".");
+            if (perime) bouton("Mettre à jour la carte", function () { lancerInstallation(true); });
+          }
           bouton("Supprimer la carte hors ligne", function () {
-            supprimerCarte().then(rafraichir);
+            supprimerCarte().then(function () { rafraichir(); });
           });
         }
         rafraichirStockage();
+      }).catch(function (e) {
+        etat.textContent = "Le stockage hors ligne n'est pas accessible sur ce navigateur (" +
+          (e && e.message ? e.message : "accès refusé") + ").";
       });
     }
 
-    function lancerInstallation() {
+    function lancerInstallation(remplacement) {
       actions.textContent = "";
       barre.hidden = false;
       remplissage.style.width = "0%";
@@ -262,13 +293,13 @@ var Pwa = (function () {
         } else {
           etat.textContent = "Téléchargement… " + tailleLisible(recu);
         }
-      }).then(rafraichir).catch(function (e) {
+      }).then(function () { rafraichir(remplacement); }).catch(function (e) {
         var manquePlace = e && e.name === "QuotaExceededError";
         etat.textContent = manquePlace
           ? "Échec : il n'y a plus assez de place sur l'appareil pour la carte."
           : "Échec du téléchargement" + (navigator.onLine === false ? " : pas de connexion." : " : " + e.message + ".");
         barre.hidden = true;
-        bouton("Réessayer", function () { lancerInstallation(); });
+        bouton("Réessayer", function () { lancerInstallation(remplacement); });
       });
     }
 

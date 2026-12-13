@@ -11,7 +11,8 @@ var TempsReel = (function () {
   var DELAI_MS = 4000;
 
   function base() {
-    return (localStorage.getItem(CLE) || "").replace(/\/+$/, "");
+    // stockage refusé par le navigateur : mode en ligne simplement inactif
+    try { return (localStorage.getItem(CLE) || "").replace(/\/+$/, ""); } catch (e) { return ""; }
   }
 
   function actif() {
@@ -19,8 +20,10 @@ var TempsReel = (function () {
   }
 
   function definirBase(url) {
-    if (url) localStorage.setItem(CLE, url.trim());
-    else localStorage.removeItem(CLE);
+    try {
+      if (url) localStorage.setItem(CLE, url.trim());
+      else localStorage.removeItem(CLE);
+    } catch (e) { /* stockage refusé */ }
   }
 
   function requeteJSON(chemin) {

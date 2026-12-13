@@ -17,6 +17,7 @@ var Musees = (function () {
         return r.json();
       })
       .then(function (d) { donnees = d; return d; });
+    chargement.catch(function () { chargement = null; });   // nouvel essai possible
     return chargement;
   }
 

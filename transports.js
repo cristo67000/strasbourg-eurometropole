@@ -7,6 +7,7 @@ var Transports = (function () {
   var visible = true;
   var ligneIsolee = null; // indicatif de la ligne mise en évidence
   var tarifs = null;
+  var dernierTrajet = [];  // tronçons de l'itinéraire affiché (rejoués avec les couches)
 
   var JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
 
@@ -245,8 +246,10 @@ var Transports = (function () {
     });
 
     // couche d'itinéraire, posée au-dessus et alimentée par itineraires.js
+    // `dernierTrajet` : un changement de thème reconstruit le style, le trajet
+    // affiché doit réapparaître
     carte.addSource("trajet", {
-      type: "geojson", data: { type: "FeatureCollection", features: [] }
+      type: "geojson", data: { type: "FeatureCollection", features: dernierTrajet }
     });
     carte.addLayer({
       id: "trajet-contour",
@@ -349,6 +352,7 @@ var Transports = (function () {
   }
 
   function effacerTrajet() {
+    dernierTrajet = [];
     if (carte && carte.getSource("trajet")) {
       carte.getSource("trajet").setData({ type: "FeatureCollection", features: [] });
     }
@@ -356,6 +360,7 @@ var Transports = (function () {
 
   /* Alimente la couche d'itinéraire ; appelée par itineraires.js. */
   function dessinerTrajet(features) {
+    dernierTrajet = features;
     if (!carte || !carte.getSource("trajet")) return;
     carte.getSource("trajet").setData({ type: "FeatureCollection", features: features });
     var bornes = new maplibregl.LngLatBounds();
@@ -514,6 +519,7 @@ var Transports = (function () {
       );
 
       // 1. période couverte : dit pourquoi il n'y a (bientôt) plus de passages
+      Apropos.signalerValidite();   // l'appli peut être restée ouverte plusieurs jours
       var validite = Reseau.etatValidite(agence, maintenant);
       var alerte = Apropos.blocAlerte(validite);
       if (alerte) corps.appendChild(alerte);
@@ -718,11 +724,16 @@ var Transports = (function () {
     document.addEventListener("keydown", function (ev) {
       if (ev.key === "Escape" && !elementFiche().hidden) fermerFiche();
     });
-    Itineraires.initialiser();
-    Musees.initialiser(carte);
-    Commerces.initialiser(carte);
-    Poi.initialiser(carte);
-    Apropos.initialiser();
+    // Chaque module démarre à part : une erreur dans l'un (au premier essai,
+    // un appel à un module pas encore chargé, en mode avion seulement) ne doit
+    // pas empêcher les suivants, ni le chargement du réseau plus bas.
+    [["itinéraires", function () { Itineraires.initialiser(); }],
+     ["musées", function () { Musees.initialiser(carte); }],
+     ["commerces", function () { Commerces.initialiser(carte); }],
+     ["lieux personnels", function () { Poi.initialiser(carte); }],
+     ["à propos", function () { Apropos.initialiser(); }]].forEach(function (module) {
+      try { module[1](); } catch (e) { console.warn("Module « " + module[0] + " » non démarré :", e.message); }
+    });
 
     // Écouteurs posés UNE fois : dans ajouterCouches(), rejouée à chaque
     // changement de thème, ils s'empilaient (un clic ouvrait la fiche autant
@@ -743,7 +754,8 @@ var Transports = (function () {
     Carte.surStyle(ajouterCouches);
 
     Reseau.chargerReseauSeul().then(function () {
-      ajouterCouches();
+      // une erreur de dessin ne doit pas passer pour « réseau indisponible »
+      try { ajouterCouches(); } catch (e) { console.warn("Couches du réseau non posées :", e.message); }
       Apropos.signalerValidite();
 
       // arrêts et gares deviennent cherchables au même titre que les rues

@@ -91,6 +91,7 @@ def main():
         entries.append([nom, lat, lon, "lieu"])
 
     entries.sort(key=lambda e: e[0].lower())
+    overpass.verifier_volume("rues", len(entries), OUT, len)
     OUT.write_text(
         json.dumps(entries, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",

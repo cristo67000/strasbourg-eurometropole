@@ -2,7 +2,7 @@
    vérifiés sur les vraies données de data/. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contexte, reseauEssai, plat } from './charger.mjs';
+import { contexte, reseauEssai, plat, mardiCouvert } from './charger.mjs';
 
 test('tram, correspondance à pied, bus — puis la variante suivante', async () => {
   const ctx = contexte(['reseau.js', 'itineraires.js'], reseauEssai());
@@ -29,12 +29,9 @@ test('invariants sur les données réelles', async () => {
   const { Reseau, Itineraires } = ctx;
   await Reseau.charger();
   const st = Reseau.stations();
-  // un mardi desservi : on avance depuis aujourd'hui jusqu'à trouver des
-  // départs à la station la mieux desservie du réseau
+  const jour = mardiCouvert(8, 30);
   const pole = st.reduce((m, s, i) => (s[4].length > st[m][4].length ? i : m), 0);
-  let jour = new Date(); jour.setHours(8, 30, 0, 0);
-  for (let i = 0; i < 400 && (jour.getDay() !== 2 || !Reseau.departsStation(pole, jour).length); i++) jour.setDate(jour.getDate() + 1);
-  assert.ok(Reseau.departsStation(pole, jour).length > 0, 'aucun mardi desservi dans l\'année qui vient : données périmées');
+  assert.ok(Reseau.departsStation(pole, jour).length > 0, 'la station la mieux desservie a des départs un mardi couvert');
   let trouves = 0;
   for (let i = 0; i < 40; i++) {
     const a = st[(i * 37) % st.length], b = st[(i * 91 + 13) % st.length];

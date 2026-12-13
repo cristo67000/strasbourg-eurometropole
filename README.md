@@ -7,6 +7,10 @@ conçue pour être consultable **hors ligne** sur smartphone. Voir
 [ARCHITECTURE.md](ARCHITECTURE.md) pour le plan complet (transports CTS, TER,
 musées, itinéraires, PWA…).
 
+*Les chiffres des phases ci-dessous sont ceux du moment où elles ont été livrées ;
+les chiffres du relevé courant sont dans `data/version.json` et dans le panneau
+« À propos et données » de l'appli.*
+
 **Phase 1 réalisée** : socle carte — MapLibre GL + tuiles vectorielles PMTiles
 locales (31 Mo), toutes les rues nommées, thèmes clair/sombre, vue 3D des
 bâtiments (hauteurs OSM), recherche de rues et localités (6 010 noms),
@@ -101,6 +105,11 @@ python build/serveur.py 8135
 
 puis ouvrir http://localhost:8135
 
+Le service worker sert chaque build d'un bloc depuis son cache : une fois l'appli
+ouverte dans un navigateur, un fichier modifié n'apparaît qu'après
+`python build/manifeste.py` puis « Recharger » — ou en cochant « Update on reload »
+(onglet Application → Service workers des outils de développement).
+
 ## Régénérer les données
 
 À faire à chaque changement d'horaires (rentrée, Marché de Noël, service annuel SNCF
@@ -131,8 +140,8 @@ Dans l'ordre :
    python build/traces.py
    ```
 
-   `musees.py --sans-photos` va plus vite (les fichiers `img/musees/*.webp` ne sont
-   alors ni rafraîchis ni supprimés). `traces.py` garde les relations OSM dans
+   `musees.py --sans-photos` va plus vite : les photos du relevé précédent sont
+   reprises telles quelles, aucune n'est supprimée. `traces.py` garde les relations OSM dans
    `build/cache/osm-*.json` : supprimer ces deux fichiers pour un vrai rafraîchissement.
 
 3. **Fond de carte** (dernier build quotidien Protomaps ; nécessite le binaire

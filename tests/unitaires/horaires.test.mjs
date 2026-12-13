@@ -88,3 +88,26 @@ test('D9 — jours fériés du Bade-Wurtemberg pour les lieux de Kehl', () => {
 test('B6 — pas de « lookbehind », illisible par les Safari d\'avant 16.4', () => {
   assert.equal(source(fichier).includes('(?<'), false);
 });
+
+test('relecture — on n\'annonce pas une réouverture en sautant un jour indéterminé', () => {
+  // lundi 15 h : fermé, et mardi est ambigu (midi ET soir ?) — on ne dit pas « ouvre dimanche »
+  const paprika = 'Mo-Sa 12:00-14:30; Tu-Th 19:00-22:00; Fr-Sa 19:00-22:30; Su 11:00-14:00';
+  assert.deepEqual(plat(H.etatOuverture(paprika, le(2026, 12, 14, 15))), { etat: 'ferme', texte: '' });
+});
+
+test('relecture — règles « mois + jour du mois » : on renonce, toute l\'année', () => {
+  const cas = [
+    'Mo-Fr 09:00-18:00; Jul 15-Aug 15 off',
+    'Mo-Sa 10:00-19:00; Dec 25 off',
+    'Mo-Sa 10:00-22:00; May 01,May 08,Jul 14,Aug 15,Nov 01,Dec 24-26,Dec 31-Jan 01 off',
+    'Tu-Su 18:00-22:00; Dec 24,25,31 18:00-21:30 off',
+    'Jun 1-Sep 1; 12:00-01:00',
+    'Mo-Fr',
+  ];
+  for (const h of cas) {
+    for (const d of [le(2027, 2, 3), le(2027, 8, 5), le(2026, 12, 25)]) {
+      assert.equal(H.etatOuverture(h, d).etat, 'inconnu', h + ' le ' + d.toDateString());
+    }
+    assert.equal(H.resume(h), null, h);
+  }
+});

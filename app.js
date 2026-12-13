@@ -133,10 +133,10 @@ var Carte = (function () {
      fonction d'ajout (idempotente), rejouée à chaque « styledata ».
 
      L'écouteur est posé ICI, dans le même tour d'exécution que la création
-     de la carte, et non dans chaque module : les scripts n'étant pas
-     différés, un module qui arrive en retard (réseau lent, passage par le
-     service worker) ratait le premier « styledata » et ne posait jamais ses
-     couches — carte sans arrêts ni musées, sans aucun message. */
+     de la carte, et non dans chaque module : un module exécuté plus tard
+     (script arrivé en retard quand ils n'étaient pas différés, ou simple
+     tour de boucle entre deux scripts) ratait le premier « styledata » et ne
+     posait jamais ses couches — carte sans arrêts ni musées, sans message. */
   var stylePret = false;
   var rejoueurs = [];
 
@@ -176,7 +176,7 @@ var Carte = (function () {
   function groupeBoutons(boutons) {
     return {
       onAdd: function () {
-        this.racine = Outils.el("div", "maplibregl-ctrl maplibregl-ctrl-group");
+        this.racine = Outils.el("div", "maplibregl-ctrl maplibregl-ctrl-group rangee");
         boutons.forEach(function (b) { this.racine.appendChild(b); }, this);
         return this.racine;
       },
@@ -272,6 +272,15 @@ var Carte = (function () {
       .then(function (donnees) {
         indexRues = donnees;
         reconstruireIndex();
+      })
+      .catch(function (e) {
+        // sans les rues, on cherche au moins dans les arrêts, musées et lieux
+        console.warn("Index des rues indisponible :", e.message);
+        if (!index) { index = []; indexNormalise = []; }
+        var sansRues = indexRues;
+        indexRues = [];
+        reconstruireIndex();
+        indexRues = sansRues;       // nouvel essai à la prochaine recherche
       });
   }
 
@@ -289,8 +298,11 @@ var Carte = (function () {
   function trouver(requete, maximum) {
     var q = normaliser(requete.trim());
     if (q.length < 2 || !indexNormalise) return [];
+    // Tout l'index est parcouru (10 000 entrées : négligeable). S'arrêter aux
+    // 60 premières correspondances, rues en tête, cachait les arrêts et les
+    // lieux personnels pour un mot courant (« place », « pont »).
     var resultats = [];
-    for (var i = 0; i < indexNormalise.length && resultats.length < 60; i++) {
+    for (var i = 0; i < indexNormalise.length; i++) {
       var pos = indexNormalise[i].indexOf(q);
       if (pos !== -1) resultats.push([pos, i]);
     }

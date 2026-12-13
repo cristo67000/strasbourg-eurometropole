@@ -365,13 +365,34 @@ def main():
     print("Rapprochement :")
     lieux = rapprocher(lieux, fiches)
 
+    chemin = DATA / "musees.json"
+    overpass.verifier_volume("musées", len(lieux), chemin, lambda d: len(d["lieux"]))
+
+    photos_relevees = False
     if not args.sans_photos:
         print("Photographies :")
         try:
             fichiers = photos_wikidata(lieux)
             telecharger_photos(lieux, fichiers)
+            photos_relevees = True
         except Exception as e:
             print(f"  photos ignorées : {e}")
+    if not photos_relevees:
+        # --sans-photos, ou relevé des photos en échec : on garde celles du
+        # relevé précédent. Sans cela, aucun lieu ne portant de photo, la
+        # purge des « orphelines » plus bas effaçait toutes les images.
+        reprises = 0
+        if chemin.exists():
+            avant = {l.get("osm"): l for l in
+                     json.loads(chemin.read_text(encoding="utf-8"))["lieux"]}
+            for lieu in lieux:
+                ancien = avant.get(lieu.get("osm"))
+                if ancien and ancien.get("photo") and (RACINE / ancien["photo"]).exists():
+                    lieu["photo"] = ancien["photo"]
+                    if ancien.get("photo_credit"):
+                        lieu["photo_credit"] = ancien["photo_credit"]
+                    reprises += 1
+        print(f"  {reprises} photos reprises du relevé précédent, aucune supprimée")
 
     lieux.sort(key=lambda l: normaliser(l["nom"]))
     sortie = {
@@ -387,8 +408,9 @@ def main():
                          "de l'établissement avant de se déplacer.",
         "lieux": lieux,
     }
-    # images laissées par un relevé précédent (lieu disparu ou hors emprise)
-    if IMAGES.exists():
+    # images laissées par un relevé précédent (lieu disparu ou hors emprise) :
+    # purgées seulement quand les photos viennent d'être relevées
+    if IMAGES.exists() and photos_relevees:
         gardees = {Path(l["photo"]).name for l in lieux if l.get("photo")}
         for p in IMAGES.glob("*.webp"):
             if p.name not in gardees:
@@ -396,7 +418,6 @@ def main():
                 print(f"  photo orpheline supprimée : {p.name}")
 
     DATA.mkdir(exist_ok=True)
-    chemin = DATA / "musees.json"
     chemin.write_text(json.dumps(sortie, ensure_ascii=False, separators=(",", ":")),
                       encoding="utf-8")
     poids_img = sum(p.stat().st_size for p in IMAGES.glob("*.webp")) if IMAGES.exists() else 0

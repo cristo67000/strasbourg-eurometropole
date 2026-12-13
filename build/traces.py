@@ -246,7 +246,10 @@ def main():
           f"({chemin.stat().st_size / 1e6:.2f} Mo)")
     version.maj_sous("reseau", "traces", {
         "source": "relations OpenStreetMap (operator=Compagnie des Transports Strasbourgeois) — ODbL",
-        "date": time.strftime("%Y-%m-%d"),
+        # date du relevé OSM : celle du cache s'il a servi, pas celle du jour
+        "date": time.strftime("%Y-%m-%d", time.localtime(min(
+            (Path(__file__).resolve().parent / "cache" / f"osm-{m}.json").stat().st_mtime
+            for m in ("tram", "bus")))),
         "polylignes": len(traces),
         "points": points,
         "remarque": "tracés tirés d'OSM ; le réseau SNCF n'a pas de tracé",

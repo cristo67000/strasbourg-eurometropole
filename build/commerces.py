@@ -234,6 +234,7 @@ def main():
     }
     DATA.mkdir(exist_ok=True)
     chemin = DATA / "commerces.json"
+    overpass.verifier_volume("commerces", len(lieux), chemin, lambda d: len(d["lieux"]))
     chemin.write_text(json.dumps(sortie, ensure_ascii=False, separators=(",", ":")),
                       encoding="utf-8")
     print(f"\n{len(lieux)} lieux -> {chemin.name} ({chemin.stat().st_size / 1e3:.0f} Ko)")

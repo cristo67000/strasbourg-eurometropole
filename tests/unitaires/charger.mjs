@@ -86,3 +86,17 @@ export function reseauEssai() {
   };
   return { 'data/reseau.json': reseau, 'data/courses.json': courses };
 }
+
+/* Un mardi à l'heure donnée, dans la période couverte par les données de
+   data/reseau.json, hors jours fériés à date fixe. Les tests s'appuient sur
+   cette date et non sur « aujourd'hui » : ils ne cassent pas le jour où les
+   horaires expirent (c'est le rôle de build/verifie.py de le signaler), ni
+   selon le jour où on les lance. */
+export function mardiCouvert(heure = 15, minute = 0) {
+  const v = JSON.parse(fs.readFileSync(path.join(RACINE, 'data', 'reseau.json'), 'utf8')).validite;
+  const debut = v.CTS.debut > v.SNCF.debut ? v.CTS.debut : v.SNCF.debut;
+  const d = new Date(+debut.slice(0, 4), +debut.slice(4, 6) - 1, +debut.slice(6, 8) + 21, heure, minute);
+  const feries = ['1-1', '5-1', '5-8', '7-14', '8-15', '11-1', '11-11', '12-25', '12-26'];
+  while (d.getDay() !== 2 || feries.includes((d.getMonth() + 1) + '-' + d.getDate())) d.setDate(d.getDate() + 1);
+  return d;
+}

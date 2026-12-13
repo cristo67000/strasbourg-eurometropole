@@ -57,3 +57,15 @@ export const indexStation = (page, nom, agence = 'CTS') => page.evaluate(
   ([n, a]) => Reseau.stations().findIndex((s) => s[1] === n && s[5] === a), [nom, agence]);
 
 export const axeSource = () => fs.readFileSync(path.join(RACINE, 'tests', 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
+
+/* Un mardi à 15 h dans la période couverte par les données, hors jours fériés
+   à date fixe : date figée des tests, pour qu'ils ne dépendent ni du jour où
+   on les lance ni de la fin de validité des horaires. */
+export function mardiCouvert(heure = 15) {
+  const v = JSON.parse(fs.readFileSync(path.join(RACINE, 'data', 'reseau.json'), 'utf8')).validite;
+  const debut = v.CTS.debut > v.SNCF.debut ? v.CTS.debut : v.SNCF.debut;
+  const d = new Date(+debut.slice(0, 4), +debut.slice(4, 6) - 1, +debut.slice(6, 8) + 21, heure, 0);
+  const feries = ['1-1', '5-1', '5-8', '7-14', '8-15', '11-1', '11-11', '12-25', '12-26'];
+  while (d.getDay() !== 2 || feries.includes((d.getMonth() + 1) + '-' + d.getDate())) d.setDate(d.getDate() + 1);
+  return d;
+}

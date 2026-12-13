@@ -582,9 +582,9 @@ retoucher le style de base pour un effet secondaire mineur.
 - **Service worker (`sw.js`)**, deux caches distincts :
   - `strasbourg-app-<build>` : app shell, styles, polices utiles, sprites, icônes, JSON
     de données, photos de musées — 64 fichiers et 4,7 Mo précachés à l'installation,
-    listés par `build/manifeste.py`. Stratégie *réseau d'abord, cache en secours* pour
-    le code et les JSON, avec repli sur le cache si le réseau met plus de 3,5 s
-    (connexion mourante) ; *cache d'abord* pour `lib/`, `assets/`, `icons/`, `img/`.
+    listés par `build/manifeste.py`. **Un build = un cache, servi tel quel** (cache
+    d'abord pour tout) ; le réseau ne sert qu'à ce qui n'y est pas (une plage de
+    polices rare).
   - `strasbourg-tuiles-v1` : `tiles.pmtiles` (~31 Mo), **jamais précaché** — téléchargé à
     la demande depuis le panneau « Carte hors ligne » (`pwa.js`), avec barre de
     progression. Un petit marqueur JSON (`data/tiles-version.json`, copie de la section
@@ -611,10 +611,10 @@ par `tests/e2e/hors-ligne.test.mjs`, serveur coupé et service worker arrêté) 
    worker que si le fichier `sw.js` change d'un octet ; il était resté identique du
    26 juillet à décembre alors que la liste de précache changeait. La constante
    `BUILD` règle les deux défauts à la fois : elle change à chaque build. La nouvelle
-   version s'installe en arrière-plan puis **attend** : la page affiche « Nouvelle
-   version disponible — Recharger », et c'est ce clic qui la fait activer
-   (`skipWaiting` sur message). Basculer d'office servirait de nouvelles données à un
-   code déjà chargé.
+   version s'installe en arrière-plan (tout son cache d'un coup) puis **attend** : la
+   page affiche « Nouvelle version disponible — Recharger », et c'est ce clic qui la
+   fait activer (`skipWaiting` sur message) ; à défaut elle prend la main à la
+   prochaine ouverture de l'appli.
 3. *« Mettre à jour la carte » ré-enregistrait l'ancienne carte* : le téléchargement
    passait par le service worker, qui répondait avec sa propre copie. La requête porte
    maintenant un paramètre `telechargement` que le service worker laisse passer.
@@ -626,6 +626,23 @@ par `tests/e2e/hors-ligne.test.mjs`, serveur coupé et service worker arrêté) 
    une autre plage (nom en cyrillique saisi dans un POI…) se charge à la demande ;
    sans réseau, le service worker répond par une plage vide plutôt que par une
    erreur, qui ferait échouer toutes les étiquettes de la tuile.
+
+5. *Un fichier neuf à côté d'un fichier ancien* (relevé à la relecture). La première
+   version, puis la première mouture de ce lot, allaient chercher le code et les
+   données sur le réseau d'abord, fichier par fichier. Juste après une publication,
+   sur une connexion lente, la page pouvait recevoir `reseau.json` neuf et
+   `courses.json` ancien — or ils se renvoient l'un à l'autre par des index : des
+   passages faux, sans aucune erreur. D'où la règle « un build = un cache » : tant
+   que l'utilisateur n'a pas rechargé, **tout** vient de l'ancien build.
+   Conséquence pour le développement : avec le service worker actif, un fichier
+   modifié n'apparaît qu'après `python build/manifeste.py` (ou avec l'option
+   « Update on reload » des outils du navigateur).
+6. *Mise à jour de la carte pendant la migration* : tant que l'ancien service worker
+   de juillet contrôle la page, il répondrait au téléchargement avec sa propre
+   copie. La page demande donc sa version au service worker (`serviceWorkerAJour`,
+   message `version`) ; sans réponse, elle ne propose pas la mise à jour de la carte
+   et renvoie au bandeau « Recharger ». Après une mise à jour réussie, elle propose
+   de recharger : `pmtiles.js` garde en mémoire l'index de l'ancien fichier.
 
 Le numéro de build est une **empreinte du contenu** des fichiers listés
 (`AAAA-MM-JJ.<8 hex>`) : relancer `manifeste.py` sans rien changer ne modifie rien.
@@ -709,16 +726,17 @@ strasbourg-eurometropole/
   icons/icon-192.png  icon-512.png  icon-maskable-512.png    #            [fait]
   data/
     tiles.pmtiles       # 31 Mo (< 100 Mo, limite GitHub OK)               [fait]
-    rues.json           # 536 Ko, 6 010 noms                               [fait]
-    reseau.json         # 60 Ko, lignes CTS+SNCF et 599 stations           [fait]
-    courses.json        # 310 Ko, 49 378 courses + 918 calendriers        [fait]
+    rues.json           # 549 Ko, 6163 noms                               [fait]
+    reseau.json         # 71 Ko, lignes CTS+SNCF, 601 stations, validité      [fait]
+    courses.json        # 347 Ko, 57575 courses + 1070 calendriers       [fait]
     cts-traces.geojson  # 110 Ko                                          [fait]
     cts-tarifs.json     # 3 Ko                                            [fait]
     musees.json         # 23 Ko, 33 lieux                                 [fait]
+    commerces.json      # 351 Ko, 1779 lieux                            [fait]
     version.json        # provenance et millésime de chaque jeu           [fait]
     precache.json        # liste des fichiers précachés et numéro de build [fait]
     expositions.json                                       # phase 7
-  img/musees/*.webp     # 0,9 Mo, 12 photos créditées                     [fait]
+  img/musees/*.webp     # 1 Mo, 13 photos créditées                       [fait]
   build/                # pipeline Python (non servi)
 ```
 
@@ -884,6 +902,12 @@ Chaque phase livre une app utilisable ; le temps réel arrive volontairement en 
   desserte jour par jour.
 - **Un script qui retombe sur une valeur par défaut doit s'arrêter**, pas afficher
   un message que personne ne lira (tracés gris, § 3.5).
+- **« Hors ligne » se teste avec le navigateur déclaré hors ligne**, pas seulement
+  avec le serveur coupé : le code qui lit `navigator.onLine` ne s'exécute que là.
+- **Code et données d'un build vont ensemble** : les servir fichier par fichier,
+  réseau d'abord, mélange deux versions au pire moment (juste après une publication).
+- **Faire démarrer chaque module à part** (`try` autour de chaque initialisation) :
+  une erreur dans un module secondaire ne doit pas priver l'appli de son cœur.
 
 ---
 
@@ -910,7 +934,9 @@ lots, livrés sur la branche `audit-2026-12`.
 
 **Interface (lots 5 et 6).** La barre tient en deux lignes de 44 px : la recherche
 sur toute la largeur avec un bouton « ⋯ Plus », puis quatre rubriques sur une seule
-ligne défilante (Itinéraire, Musées, Lignes, Mes POI). Tarifs, carte hors ligne,
+ligne défilante (Itinéraire, Musées, Lignes, Mes POI), précédées s'il y a lieu des
+chips d'alerte (validité des horaires, ligne isolée) — en tête, sinon elles seraient
+hors de l'écran à 360 px. Tarifs, carte hors ligne,
 mode en ligne, thème et « À propos » sont dans « Plus ». Les boutons réseau et 3D
 sont des contrôles MapLibre, dans la colonne de droite, tous agrandis à 44 px. La
 barre précède la carte dans le document pour que la tabulation commence par la
@@ -955,6 +981,20 @@ de chaque version. Le chiffre qui compte est celui du site publié (69 avant
 l'audit), à refaire après la mise en ligne : `node tests/lighthouse.mjs <adresse>`.
 Essayé puis retiré : lancer les scripts après le premier affichage n'apportait
 rien de mesurable — le navigateur dessine déjà la barre avant de les exécuter.
+
+**Relecture indépendante.** Un sous-agent qui n'avait pas vu le travail a relu la
+branche. Son constat le plus grave : en vrai mode avion (`navigator.onLine` faux),
+`apropos.js` appelait `Pwa` avant que `pwa.js` ne soit chargé ; l'exception
+arrêtait la mise en route, et l'appli démarrait sans réseau de transport. Les
+tests ne le voyaient pas : ils coupaient le serveur sans déclarer le navigateur
+hors ligne. Corrigé (ordre des scripts, démarrage de chaque module isolé), et le
+test hors-ligne passe désormais par l'émulation réseau du navigateur. Autres
+points traités : chips d'alerte hors écran à 360 px ; réouverture annoncée en
+sautant un jour indéterminé, et règles « mois + jour du mois » lues comme un mois
+entier (`horaires.js`) ; points 5 et 6 du § 7 ; `musees.py --sans-photos` qui
+effaçait toutes les photos ; réponses Overpass tronquées écrites sans erreur ;
+recherche plafonnée à 60 résultats, rues en tête ; texte parasite dans « Mes POI » ;
+tests qui dépendaient de la date du jour.
 
 **Ce qui reste non vérifié** : le comportement sur un iPhone réel (stockage, mémoire
 du service worker) ; le Worker du mode en ligne, faute de tokens ; le score

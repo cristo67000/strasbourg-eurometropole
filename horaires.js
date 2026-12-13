@@ -144,9 +144,15 @@ var Horaires = (function () {
         var specJours = (m[1] || "").trim();
         // vacances scolaires : jamais interprétées — tout le champ est écarté
         if (specJours.split(",").some(function (b) { return b.trim() === "SH"; })) return null;
+        // Les heures sont validées ICI, quelle que soit la date : « Dec 25
+        // off » ou « Jul 15-Aug 15 off » (jour du mois après le mois) se lit
+        // sinon comme une règle du mois entier, qu'on ne rejetait que ce
+        // mois-là — état faux affirmé le reste de l'année.
+        var specHeures = (m[2] || "").trim();
+        if (!/^(off|closed)$/i.test(specHeures) && plagesDe(specHeures) === null) return null;
         sortie.push({
           specMois: specMois, specJours: specJours,
-          specHeures: (m[2] || "").trim(), supplementaire: r > 0
+          specHeures: specHeures, supplementaire: r > 0
         });
       }
     }
@@ -363,7 +369,8 @@ var Horaires = (function () {
     // Une plage de la veille peut déborder sur aujourd'hui (« 17:00-25:00 »
     // un lundi vaut jusqu'à 1 h le mardi) : sans ce contrôle, un bar ouvert
     // jusqu'à 1 h semblait fermé entre minuit et sa vraie fermeture.
-    var hier = new Date(maintenant.getTime() - 86400000);
+    var hier = new Date(maintenant.getTime());
+    hier.setDate(hier.getDate() - 1);   // et non « - 24 h » : changement d'heure
     var plagesHier = intervalles(horaires, hier, pays);
     if (plagesHier) {
       for (var h = 0; h < plagesHier.length; h++) {
@@ -385,9 +392,14 @@ var Horaires = (function () {
     }
     // rien aujourd'hui : prochain jour ouvert dans la semaine
     for (var d = 1; d <= 7; d++) {
-      var suivant = new Date(maintenant.getTime() + d * 86400000);
+      var suivant = new Date(maintenant.getTime());
+      suivant.setDate(suivant.getDate() + d);
       var p = intervalles(horaires, suivant, pays);
-      if (p && p.length) {
+      // jour qu'on ne sait pas lire : le lieu y ouvre peut-être. On dit
+      // « fermé » (c'est sûr pour maintenant) sans annoncer de réouverture,
+      // plutôt que de sauter ce jour et d'en annoncer une trop tardive.
+      if (p === null) break;
+      if (p.length) {
         return {
           etat: "ferme",
           texte: "ouvre " + JOURS_FR[(suivant.getDay() + 6) % 7] + " à " + heure(p[0][0])

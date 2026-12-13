@@ -108,6 +108,12 @@ def main():
     chemin_version = RACINE / "data" / "version.json"
     version = json.loads(chemin_version.read_text(encoding="utf-8"))
 
+    chemin_sw = RACINE / "sw.js"
+    sw = chemin_sw.read_text(encoding="utf-8")
+    if len(re.findall(r"const BUILD = '[^']*';", sw)) != 1:
+        print("! constante BUILD introuvable dans sw.js : rien n'est écrit")
+        return 1
+
     code = empreinte(chemins, version)
     ancien = str(version.get("build", ""))
     if ancien.endswith("." + code):
@@ -127,12 +133,7 @@ def main():
         encoding="utf-8", newline="\n",
     )
 
-    chemin_sw = RACINE / "sw.js"
-    sw = chemin_sw.read_text(encoding="utf-8")
-    nouveau, n = re.subn(r"const BUILD = '[^']*';", f"const BUILD = '{build}';", sw)
-    if n != 1:
-        print("! constante BUILD introuvable dans sw.js : rien n'y est écrit")
-        return 1
+    nouveau = re.sub(r"const BUILD = '[^']*';", f"const BUILD = '{build}';", sw)
     if nouveau != sw:
         chemin_sw.write_text(nouveau, encoding="utf-8", newline="\n")
 

@@ -17,10 +17,15 @@ Principes :
 - **Chaque bug corrigé a son test**, nommé d'après le constat de
   `docs/audit-2026-12.md` (B3, S1, D3…). Un bug trouvé à la main commence par
   un test qui échoue.
-- **Le hors-ligne est testé pour de vrai** : serveur coupé (pas une simple
-  option « hors ligne » du navigateur) et service worker arrêté par
-  `ServiceWorker.stopAllWorkers`, comme le fait le navigateur après quelques
-  dizaines de secondes d'inactivité. Ces tests travaillent sur une copie du
+- **Le hors-ligne est testé pour de vrai** : serveur coupé, service worker
+  arrêté par `ServiceWorker.stopAllWorkers` (comme le fait le navigateur après
+  quelques dizaines de secondes d'inactivité) **et** navigateur déclaré hors
+  ligne par l'émulation réseau du protocole — c'est elle qui met
+  `navigator.onLine` à faux ; `context.setOffline` de Playwright ne le fait pas
+  dans un contexte persistant, et un défaut de démarrage ne se voyait que là.
+- **Aucun test ne dépend de la date du jour** : ils se placent un mardi pris
+  dans la période couverte par `data/reseau.json` (`mardiCouvert`). Signaler
+  des horaires périmés est le rôle de `build/verifie.py`. Ces tests travaillent sur une copie du
   site, qu'ils modifient pour simuler une nouvelle version.
 - Les tests navigateur lancent eux-mêmes `build/serveur.py` (ports 8141 et
   suivants) et Chromium en rendu logiciel (MapLibre a besoin de WebGL).

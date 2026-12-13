@@ -87,6 +87,18 @@ class Calendriers(unittest.TestCase):
         self.assertEqual((s["debut"], s["fin"]), ("20270104", "20270131"))
         self.assertEqual((s["plus"], s["sauf"]), (["20270109"], ["20270113"]))
 
+    def test_date_ajoutee_n_elargit_pas_un_calendrier_hebdomadaire(self):
+        """Une date ajoutée hors plage ne doit pas faire circuler le service
+        tous les jours jusqu'à elle."""
+        extra = {"calendar_dates.txt": "service_id,date,exception_type\nSEM,20270213,1\n"}
+        r = reseau.lire_gtfs(gtfs("stop_id,stop_code,stop_lat,stop_lon,stop_name", ARRETS, extra),
+                             "c:", "CTS", filtrer_zone=False, couleur_defaut="666666")
+        s = r["services"]["c:SEM"]
+        self.assertEqual((s["debut"], s["fin"]), ("20270104", "20270131"))
+        jours = reseau.jours_actifs(s)
+        self.assertIn("20270213", jours)
+        self.assertNotIn("20270205", jours)   # un vendredi après la fin du calendrier
+
     def test_course_apres_minuit(self):
         (cle, courses), = self.r["motifs"].items()
         self.assertEqual(sorted(c[1] for c in courses), [480, 1530])
@@ -101,6 +113,10 @@ class Codec(unittest.TestCase):
         for valeurs in ([0], [0, 1, 2, 31, 32, 33], [480, 500, 1530], [5, 70000]):
             self.assertEqual(codec.decoder_suite(codec.encoder_suite(valeurs)), valeurs)
             self.assertEqual(codec.decoder_entiers("".join(codec.encoder_entier(v) for v in valeurs)), valeurs)
+
+    def test_suite_non_croissante_refusee(self):
+        with self.assertRaises(ValueError):
+            codec.encoder_suite([0, 5, 3])
 
     def test_valeur_negative_refusee(self):
         with self.assertRaises(ValueError):

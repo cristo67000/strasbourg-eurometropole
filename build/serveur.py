@@ -69,7 +69,7 @@ class RangeHandler(SimpleHTTPRequestHandler):
             restant -= len(bloc)
 
     def log_message(self, *args):
-        pass  # une ligne par requête noie la console (814 fichiers précachés)
+        pass  # une ligne par requête noie la console (des dizaines de fichiers précachés)
 
     def end_headers(self):
         if self.range is None:

@@ -27,8 +27,15 @@ def encoder_entier(n):
 
 
 def encoder_suite(valeurs):
-    """Encode une suite d'entiers croissants en delta + varint."""
-    valeurs = sorted(valeurs)
+    """Encode une suite d'entiers croissants en delta + varint.
+
+    Une suite non croissante est refusée : la trier ici réordonnerait en
+    silence les horaires d'un profil mal formé, et le contrôle fait ensuite
+    sur le fichier écrit ne verrait qu'une suite propre.
+    """
+    valeurs = list(valeurs)
+    if any(b < a for a, b in zip(valeurs, valeurs[1:])):
+        raise ValueError("suite non croissante : %r" % (valeurs[:12],))
     out = []
     precedent = 0
     for v in valeurs:

@@ -41,7 +41,14 @@ def interroger(requete, essais_par_miroir=3, timeout=300):
                 with urllib.request.urlopen(req, timeout=timeout) as r:
                     corps = r.read()
                 try:
-                    return json.loads(corps)
+                    data = json.loads(corps)
+                    # Overpass répond 200 même quand la requête a manqué de
+                    # temps ou de mémoire : la liste est alors tronquée et un
+                    # champ « remark » le dit. Écrire ce résultat ferait
+                    # disparaître des lieux sans aucune erreur.
+                    if data.get("remark"):
+                        raise RuntimeError("réponse incomplète : " + str(data["remark"])[:160])
+                    return data
                 except ValueError:
                     # page d'erreur en HTML renvoyée avec un code 200
                     texte = corps.decode("utf-8", "replace")
@@ -55,6 +62,25 @@ def interroger(requete, essais_par_miroir=3, timeout=300):
             print(f"  nouvel essai dans {attente} s")
             time.sleep(attente)
     raise RuntimeError(f"tous les miroirs Overpass ont échoué : {derniere}")
+
+
+def verifier_volume(quoi, nouveau, chemin_precedent, compter, seuil=0.7):
+    """Refuse d'écraser un jeu de données par un relevé anormalement maigre.
+
+    `compter(contenu_json)` donne le nombre d'entrées du fichier précédent.
+    Une baisse de plus de 30 % d'un relevé à l'autre n'arrive pas par
+    l'évolution normale d'OpenStreetMap : c'est une réponse tronquée.
+    """
+    if not chemin_precedent.exists():
+        return
+    try:
+        ancien = compter(json.loads(chemin_precedent.read_text(encoding="utf-8")))
+    except (ValueError, KeyError, TypeError):
+        return
+    if ancien and nouveau < seuil * ancien:
+        raise SystemExit(
+            f"{quoi} : {nouveau} entrées relevées contre {ancien} au relevé précédent — "
+            "réponse probablement tronquée, rien n'est écrit (relancer plus tard)")
 
 
 # ------------------------------------------------------- côté de la frontière

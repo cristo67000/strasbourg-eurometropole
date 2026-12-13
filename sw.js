@@ -21,14 +21,24 @@
  * Effet voulu de cette constante : le fichier sw.js change à chaque build,
  * et c'est ce changement — et lui seul — qui fait réinstaller le service
  * worker par le navigateur. Sans lui, les mises à jour ne partaient jamais.
+ *
+ * UN BUILD = UN CACHE, SERVI TEL QUEL (cache d'abord pour tout). Le code et
+ * les données d'un build vont ensemble : reseau.json et courses.json se
+ * renvoient l'un à l'autre par des index. La première version allait
+ * chercher chaque fichier sur le réseau d'abord ; juste après une
+ * publication, la page pouvait recevoir un fichier neuf et son voisin
+ * ancien (réseau lent, coupure), et afficher des passages faux sans aucune
+ * erreur. Une nouvelle version n'arrive donc que d'un bloc : le nouveau
+ * service worker précache tout dans SON cache, puis la page propose
+ * « Recharger » ; à défaut, il prend la main à la prochaine ouverture de
+ * l'appli, quand plus aucune page n'utilise l'ancien.
  */
 
-const BUILD = '2026-12-13.fe36c339'; // écrit par build/manifeste.py — ne pas modifier à la main
+const BUILD = '2026-12-13.fbafb7b7'; // écrit par build/manifeste.py — ne pas modifier à la main
 const APP_CACHE = 'strasbourg-app-' + BUILD;
 const TILES_CACHE = 'strasbourg-tuiles-v1';
 const CLE_TUILES = 'data/tiles.pmtiles';
 const PAQUET = 24;            // fichiers précachés en parallèle
-const DELAI_RESEAU_MS = 3500; // au-delà, on sert le cache (réseau mourant)
 
 // Seule variable d'état : une poignée vers le fichier de tuiles en cache.
 // La perdre au redémarrage ne coûte qu'une relecture du cache.
@@ -60,8 +70,8 @@ self.addEventListener('install', (e) => {
       }
       // Première installation : rien à protéger, on prend la main tout de
       // suite. Mise à jour : on attend que la page le demande (bouton
-      // « Recharger »), pour ne pas servir de nouvelles données à un code
-      // déjà chargé qui ne les attend pas.
+      // « Recharger ») ou qu'elle soit fermée, pour ne pas changer de build
+      // sous une page déjà chargée.
       if (!self.registration.active) await self.skipWaiting();
     })()
   );
@@ -90,6 +100,10 @@ self.addEventListener('message', (e) => {
     tuilesChargement = null;
   } else if (e.data.type === 'activer') {
     self.skipWaiting();
+  } else if (e.data.type === 'version' && e.ports && e.ports[0]) {
+    // la page vérifie par là que c'est bien cette version qui la contrôle
+    // (l'ancien service worker, lui, ne répond pas)
+    e.ports[0].postMessage({ build: BUILD });
   }
 });
 
@@ -109,25 +123,28 @@ self.addEventListener('fetch', (e) => {
   }
 
   if (request.mode === 'navigate') {
-    e.respondWith(reseauDabord(request, 'index.html'));
+    // seule la page de l'appli est servie depuis le cache ; une autre
+    // adresse du site ouverte à la main (un fichier de docs/) va au réseau
+    const racine = new URL(self.registration.scope).pathname;
+    if (url.pathname === racine || url.pathname === racine + 'index.html') {
+      e.respondWith(cacheDabord(request, 'index.html'));
+    }
     return;
   }
 
-  if (url.pathname.includes('/assets/glyphs/')) {
-    e.respondWith(glyphes(request));
-    return;
-  }
-
-  const lourd = /\/(lib|assets|icons|img)\//.test(url.pathname);
-  e.respondWith(lourd ? cacheDabord(request) : reseauDabord(request));
+  e.respondWith(url.pathname.includes('/assets/glyphs/') ? glyphes(request) : cacheDabord(request));
 });
 
-async function cacheDabord(request) {
+/* Cache du build d'abord ; le réseau seulement pour ce qui n'y est pas (une
+   plage de polices rare, un fichier ajouté sans relancer manifeste.py), mis
+   alors en cache. `cle` range la page de l'appli sous « index.html » quelle
+   que soit l'adresse demandée (avec ou sans paramètres). */
+async function cacheDabord(request, cle) {
   const cache = await caches.open(APP_CACHE);
-  const encache = await cache.match(request);
+  const encache = await cache.match(cle || request, { ignoreSearch: true });
   if (encache) return encache;
   const reponse = await fetch(request);
-  if (reponse.ok) cache.put(request, reponse.clone());
+  if (reponse.ok) cache.put(cle || request, reponse.clone());
   return reponse;
 }
 
@@ -144,26 +161,6 @@ async function glyphes(request) {
       headers: { 'Content-Type': 'application/x-protobuf' },
     });
   }
-}
-
-/* Réseau d'abord pour le code et les données (légers, changent à chaque
-   build), cache en secours — y compris quand le réseau répond trop
-   lentement : dans la rue, une connexion mourante est plus fréquente
-   qu'une connexion absente. `cle` sert à ranger toutes les navigations
-   sous « index.html ». */
-async function reseauDabord(request, cle) {
-  const cache = await caches.open(APP_CACHE);
-  const encache = await cache.match(cle || request, { ignoreSearch: true });
-  const reseau = fetch(request, cle ? undefined : { cache: 'no-cache' }).then((reponse) => {
-    if (reponse.ok) cache.put(cle || request, reponse.clone());
-    else if (encache) return encache;
-    return reponse;
-  });
-  if (!encache) return reseau;
-  return Promise.race([
-    reseau.catch(() => encache),
-    new Promise((resolve) => setTimeout(() => resolve(encache), DELAI_RESEAU_MS)),
-  ]);
 }
 
 /* pmtiles.js lit le fichier par requêtes HTTP Range (petits fragments,

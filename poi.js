@@ -499,7 +499,7 @@ var Poi = (function () {
 
       var etatImport = document.createElement("p");
       etatImport.className = "note";
-      if (messageEtat) etatImport.textContent = messageEtat;
+      if (typeof messageEtat === "string") etatImport.textContent = messageEtat;
       corps.appendChild(etatImport);
       inputFichier.addEventListener("change", function () {
         importerFichier(inputFichier.files[0], etatImport);
@@ -546,7 +546,9 @@ var Poi = (function () {
     armerAppuiLong(carte.getCanvas());
 
     var chip = document.getElementById("chip-poi");
-    if (chip) chip.addEventListener("click", ouvrirListe);
+    // pas `ouvrirListe` directement : elle recevrait l'événement du clic à la
+    // place de son message d'état, et l'affichait (« [object PointerEvent] »)
+    if (chip) chip.addEventListener("click", function () { ouvrirListe(); });
 
     ["poi-points", "poi-noms"].forEach(function (couche) {
       carte.on("click", couche, function (ev) {

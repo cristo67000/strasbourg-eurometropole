@@ -38,8 +38,8 @@ test('B2 — changer de thème n\'ajoute pas d\'écouteurs ; un clic ouvre une s
 });
 
 test('course au chargement — les couches sont posées même si un script arrive en retard', async () => {
-  // Les scripts ne sont pas différés : si transports.js tarde, la carte a le
-  // temps d'émettre « styledata » avant que quiconque ne l'écoute.
+  // Si un script arrive ou s'exécute en retard, la carte a le temps d'émettre
+  // « styledata » avant que les modules suivants ne l'écoutent.
   const ctx = await nav.newContext(optionsMobile());
   await ctx.route('**/reseau.js', async (route) => { await new Promise((r) => setTimeout(r, 900)); route.continue(); });
   const page = await ctx.newPage();
@@ -76,5 +76,32 @@ test('CSP — le mode en ligne peut joindre un Worker workers.dev', async () => 
   await page.waitForFunction(() => /joignable/.test(document.querySelector('#fiche-corps .note').textContent), null, { timeout: 8000 });
   assert.ok(appels >= 1, 'l\'appel atteint le Worker');
   assert.match(await page.locator('#fiche-corps .note').first().textContent(), /Configuré et joignable/);
+  await ctx.close();
+});
+
+test('relecture — un mot courant (« place ») fait aussi sortir les arrêts, pas seulement des rues', async () => {
+  const { ctx, page } = await ouvrir();
+  const types = await page.evaluate(async () => (await Carte.chercher('place', 9)).map((e) => e[3]));
+  assert.ok(types.includes('arret'), 'types trouvés : ' + types.join(', '));
+  await ctx.close();
+});
+
+test('relecture — sans l\'index des rues, la recherche trouve encore les arrêts', async () => {
+  const ctx = await nav.newContext(optionsMobile());
+  await ctx.route('**/data/rues.json', (route) => route.abort());
+  const page = await ctx.newPage();
+  await page.goto(srv.url); await pret(page);
+  assert.ok((await page.evaluate(async () => (await Carte.chercher('homme de', 5)).length)) >= 1);
+  await ctx.close();
+});
+
+test('relecture — le trajet affiché survit à un changement de thème', async () => {
+  const { ctx, page } = await ouvrir();
+  await page.evaluate(() => {
+    const st = Reseau.stations(), a = st.find((s) => s[1] === 'Gare Centrale'), b = st.find((s) => s[1] === 'République');
+    Transports.dessinerTrajet([{ type: 'Feature', properties: { couleur: '#ff0000', mode: 'transport' }, geometry: { type: 'LineString', coordinates: [[a[3], a[2]], [b[3], b[2]]] } }]);
+    Carte.basculerTheme();
+  });
+  await page.waitForFunction(() => { const s = Carte.instance().getSource('trajet'); return s && s.serialize().data.features.length === 1; }, null, { timeout: 8000 });
   await ctx.close();
 });
