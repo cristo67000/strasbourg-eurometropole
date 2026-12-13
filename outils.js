@@ -67,13 +67,26 @@ var Outils = (function () {
 
   // ---------- pictogrammes de carte ----------
 
+  /* Contexte de dessin pour fabriquer une image de carte (addImage), qu'on
+     relit aussitôt par getImageData.
+
+     `willReadFrequently` est indispensable : sans lui, le navigateur dessine
+     le canvas avec la carte graphique, et chaque relecture des pixels attend
+     que celle-ci ait fini tout ce qu'elle a en cours — or elle est justement
+     en train de dessiner la carte. Mesuré au chargement : 500 ms de fil
+     principal bloqué pour cinq pictogrammes de 64 px (40 % du total), contre
+     2 ms par pictogramme avec un canvas tenu en mémoire ordinaire. */
+  function contexteImage(largeur, hauteur) {
+    var c = document.createElement("canvas");
+    c.width = largeur; c.height = hauteur;
+    return c.getContext("2d", { willReadFrequently: true });
+  }
+
   /* Pastille colorée + emoji, dessinée au canvas : aucun fichier à charger ni
      à précacher. Sert aux arrêts (tram, bus) et aux commerces (pharmacie, bio). */
   function iconePastille(couleur, glyphe) {
     var t = 64;
-    var c = document.createElement("canvas");
-    c.width = t; c.height = t;
-    var ctx = c.getContext("2d");
+    var ctx = contexteImage(t, t);
     ctx.beginPath();
     ctx.arc(t / 2, t / 2, t / 2 - 2, 0, Math.PI * 2);
     ctx.fillStyle = couleur;
@@ -143,6 +156,7 @@ var Outils = (function () {
     lienExterne: lienExterne,
     contraste: contraste,
     texteLisible: texteLisible,
+    contexteImage: contexteImage,
     iconePastille: iconePastille,
     blocHoraires: blocHoraires,
     messageErreur: messageErreur,

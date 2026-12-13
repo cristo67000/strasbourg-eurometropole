@@ -3,11 +3,18 @@
 
 Indispensable pour tester PMTiles en local : le http.server standard de
 Python ignore l'en-tête Range, or pmtiles.js lit le fichier par plages.
+Les fichiers texte (code, styles, JSON) sont compressés en gzip quand le
+navigateur l'accepte, comme le fait GitHub Pages : sans cela, une mesure de
+performance locale simule un chargement trois fois plus lourd que celui du
+site publié et ne dit rien de lui.
+
 Usage : python build/serveur.py [port] [dossier]
 
 Le dossier servi est par défaut la racine du dépôt ; les tests en passent un
 autre pour travailler sur une copie.
 """
+import gzip
+import io
 import os
 import re
 import sys
@@ -15,6 +22,22 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+COMPRESSIBLES = (".html", ".js", ".css", ".json", ".geojson", ".webmanifest",
+                 ".svg", ".txt", ".md")
+_compresses = {}   # chemin -> (date de modification, octets compressés)
+
+
+def compresse(chemin):
+    """Contenu gzip du fichier, gardé en mémoire tant qu'il ne change pas."""
+    date = os.path.getmtime(chemin)
+    garde = _compresses.get(chemin)
+    if not garde or garde[0] != date:
+        with open(chemin, "rb") as f:
+            garde = (date, gzip.compress(f.read(), 6))
+        _compresses[chemin] = garde
+    return garde[1]
 
 
 class RangeHandler(SimpleHTTPRequestHandler):
@@ -29,6 +52,16 @@ class RangeHandler(SimpleHTTPRequestHandler):
                 self.range = (debut, fin)
 
         chemin = self.translate_path(self.path)
+        if (self.range is None and os.path.isfile(chemin)
+                and chemin.lower().endswith(COMPRESSIBLES)
+                and "gzip" in self.headers.get("Accept-Encoding", "")):
+            corps = compresse(chemin)
+            self.send_response(200)
+            self.send_header("Content-Type", self.guess_type(chemin))
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            return io.BytesIO(corps)
         if self.range is None or os.path.isdir(chemin):
             return super().send_head()
 

@@ -86,3 +86,14 @@ test('D4 — état de validité des horaires : avant, ok, bientôt, périmé', (
   assert.equal(R.etatValidite('SNCF', le(10)), null, 'réseau sans période connue');
   assert.deepEqual(plat(R.validites(le(10)).map((v) => v.agence)), ['CTS']);
 });
+
+test('blocage — tout canvas relu par getImageData est déclaré « willReadFrequently »', async () => {
+  // Sans cette option, la relecture des pixels attend la carte graphique,
+  // occupée à dessiner la carte : 500 ms de fil principal bloqué au chargement.
+  const fs = await import('node:fs');
+  for (const f of fs.readdirSync(RACINE).filter((n) => n.endsWith('.js'))) {
+    const code = fs.readFileSync(path.join(RACINE, f), 'utf8');
+    const nus = (code.match(/getContext\(\s*["']2d["']\s*\)/g) || []).length;
+    assert.equal(nus, 0, `${f} : getContext("2d") sans { willReadFrequently: true }`);
+  }
+});

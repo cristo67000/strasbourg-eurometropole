@@ -61,9 +61,7 @@ var Transports = (function () {
   // deux moitiés, une par mode, pour montrer clairement les deux à la fois.
   function canvasMixte(couleurTram, couleurBus, glypheTram, glypheBus) {
     var l = 96, h = 64, r = h / 2;
-    var c = document.createElement("canvas");
-    c.width = l; c.height = h;
-    var ctx = c.getContext("2d");
+    var ctx = Outils.contexteImage(l, h);   // relecture des pixels sans la carte graphique
     function moitie(x0, x1, couleur) {
       ctx.beginPath();
       ctx.moveTo(x0, 2);

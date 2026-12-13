@@ -37,6 +37,27 @@
   <link rel="apple-touch-icon" href="icons/icon-512.png">
   <link rel="stylesheet" href="lib/maplibre-gl.css">
   <link rel="stylesheet" href="style.css">
+
+  <!-- Scripts de l'appli, dans l'ordre imposé par leurs dépendances : outils.js
+       d'abord, app.js expose Carte, reseau.js les données, itineraires.js le
+       calcul, horaires.js les horaires d'ouverture ; transports.js, en dernier,
+       amorce l'ensemble (tous les modules qu'il initialise sont donc avant lui).
+       demarrage.js les exécute dans cet ordre, après le premier affichage. -->
+  <link rel="preload" as="script" href="lib/maplibre-gl.js">
+  <link rel="preload" as="script" href="lib/pmtiles.js">
+  <link rel="preload" as="script" href="lib/basemaps.js">
+  <link rel="preload" as="script" href="outils.js">
+  <link rel="preload" as="script" href="app.js">
+  <link rel="preload" as="script" href="reseau.js">
+  <link rel="preload" as="script" href="itineraires.js">
+  <link rel="preload" as="script" href="horaires.js">
+  <link rel="preload" as="script" href="musees.js">
+  <link rel="preload" as="script" href="commerces.js">
+  <link rel="preload" as="script" href="poi.js">
+  <link rel="preload" as="script" href="temps-reel.js">
+  <link rel="preload" as="script" href="pwa.js">
+  <link rel="preload" as="script" href="apropos.js">
+  <link rel="preload" as="script" href="transports.js">
 </head>
 <body>
   <!-- La barre précède la carte dans le document (elle reste dessinée
@@ -82,26 +103,9 @@
     <div id="fiche-corps" tabindex="0" role="group" aria-labelledby="fiche-titre"></div>
   </aside>
 
-  <script defer src="lib/maplibre-gl.js"></script>
-  <script defer src="lib/pmtiles.js"></script>
-  <script defer src="lib/basemaps.js"></script>
-  <!-- `defer` : les scripts ne bloquent plus l'affichage de la page, et
-       s'exécutent dans l'ordre du document une fois celui-ci lu.
-       Ordre imposé par les dépendances : outils.js d'abord, app.js expose
-       Carte, reseau.js les données, itineraires.js le calcul, horaires.js les
-       horaires d'ouverture ; transports.js, en dernier, amorce l'ensemble
-       (tous les modules qu'il initialise doivent donc être chargés avant lui). -->
-  <script defer src="outils.js"></script>
-  <script defer src="app.js"></script>
-  <script defer src="reseau.js"></script>
-  <script defer src="itineraires.js"></script>
-  <script defer src="horaires.js"></script>
-  <script defer src="musees.js"></script>
-  <script defer src="commerces.js"></script>
-  <script defer src="poi.js"></script>
-  <script defer src="temps-reel.js"></script>
-  <script defer src="pwa.js"></script>
-  <script defer src="apropos.js"></script>
-  <script defer src="transports.js"></script>
+  <!-- Les scripts de l'appli sont lancés par demarrage.js, une fois la page
+       réellement affichée : leur liste et leur ordre sont ceux des balises
+       « preload » de l'en-tête, qui les font télécharger tout de suite. -->
+  <script defer src="demarrage.js"></script>
 </body>
 </html>

@@ -689,7 +689,9 @@ tests/              # outils de développement, jamais chargés par l'appli (§ 
   unitaires/        # node --test : horaires, calendriers, itinéraires, codec, POI
   python/           # unittest : structure des GTFS, validité, liens
   e2e/              # Playwright : parcours, hors-ligne, accessibilité (axe)
-  lighthouse.mjs    # mesure Lighthouse reproductible
+  lighthouse.mjs    # mesure Lighthouse (local ou site publié)
+  comparer.mjs      # Lighthouse en passes alternées entre deux versions
+  blocage.mjs       # temps de blocage, processeur réellement ralenti
 ```
 
 Pas d'`expositions.py` : aucune source ouverte trouvée pour l'agenda des expositions
@@ -706,6 +708,7 @@ de Mo en entrée mais ne sont **jamais** livrés au client tels quels.
 ```
 strasbourg-eurometropole/
   index.html            # app complète (une page, fiche en panneau bas)      [fait]
+  demarrage.js          # lance les scripts après le premier affichage         [fait]
   outils.js             # outils partagés : éléments, liens sûrs, contraste…    [fait]
   app.js                # socle carte, thèmes, 3D, recherche (namespace Carte) [fait]
   reseau.js             # données CTS+SNCF décodées, calendriers, connexions   [fait]
@@ -906,6 +909,11 @@ Chaque phase livre une app utilisable ; le temps réel arrive volontairement en 
   avec le serveur coupé : le code qui lit `navigator.onLine` ne s'exécute que là.
 - **Code et données d'un build vont ensemble** : les servir fichier par fichier,
   réseau d'abord, mélange deux versions au pire moment (juste après une publication).
+- **Un canvas qu'on relit doit être déclaré `willReadFrequently`** : sinon chaque
+  `getImageData` attend la carte graphique, occupée ailleurs.
+- **Une mesure locale n'est comparable au site publié que si le serveur local se
+  comporte comme lui** (compression) ; et un score parfait soudain signale plus
+  souvent une page cassée qu'un progrès.
 - **Faire démarrer chaque module à part** (`try` autour de chaque initialisation) :
   une erreur dans un module secondaire ne doit pas priver l'appli de son cœur.
 
@@ -986,8 +994,76 @@ baisse, mais temps de blocage mesuré plus haut (1,2 s → 2,5 à 3,7 s). L'anci
 version n'étant plus en ligne, on ne peut pas dire si c'est une régression ou du
 bruit ; en local, à conditions égales, les deux versions se valent. **Leçon :
 mesurer le site publié plusieurs fois AVANT de publier**, pas une seule.
-Essayé puis retiré : lancer les scripts après le premier affichage n'apportait
-rien de mesurable — le navigateur dessine déjà la barre avant de les exécuter.
+
+### 12.1 Temps de blocage et score de performance (suite, 13/12/2026)
+
+Demande : réduire le temps de blocage pour remonter le score. Ce qui a été
+trouvé, dans l'ordre, chaque étape mesurée :
+
+1. **Nos pictogrammes coûtaient 500 ms de fil principal** (40 % du total au
+   chargement). `Outils.iconePastille` et `canvasMixte` dessinent sur un canvas
+   puis relisent ses pixels (`getImageData`). Le navigateur dessine un canvas
+   ordinaire avec la carte graphique ; la relecture attend alors que celle-ci
+   ait fini tout ce qu'elle a en cours — or elle dessine la carte. Avec
+   `getContext("2d", { willReadFrequently: true })` (`Outils.contexteImage`), le
+   canvas reste en mémoire ordinaire : 36 ms au lieu de 506. Un test refuse tout
+   `getContext("2d")` sans cette option.
+2. **La validation du style par MapLibre coûtait 25 ms** (100 ms sur un téléphone
+   modeste) pour un style fabriqué par notre code. Elle est gardée sous
+   `localhost` (développement, tests) et désactivée ailleurs (`VALIDER_STYLE`).
+3. **Le temps de blocage vu par Lighthouse n'a pas baissé pour autant**, et ne peut
+   presque pas baisser. Ce qu'il mesure ici, c'est la première image de la carte :
+   MapLibre compile 17 programmes graphiques (12 pour le fond de carte, 5 pour nos
+   couches) et le fil principal attend la fin de chaque compilation. Lighthouse
+   tourne sans carte graphique, en rendu logiciel : 250 à 650 ms d'attente réelle,
+   qu'il multiplie par 4 pour simuler un téléphone lent. Supprimer l'attente des
+   pictogrammes l'a simplement reportée sur cette compilation. Sur un vrai
+   téléphone, la carte graphique fait ce travail bien plus vite, et le navigateur
+   garde les programmes compilés d'une visite à l'autre.
+   Écarté après mesure : supprimer le fondu des étiquettes (aucun effet). Écarté
+   sans le faire : truquer nos couches pour qu'elles partagent leurs programmes
+   (3 programmes de moins sur 17, style illisible, score inchangé).
+4. **Le score est remonté par le premier affichage**, que Lighthouse simulait à
+   2,7 s. Les scripts, même différés, s'exécutaient avant que la page ne soit à
+   l'écran, et Lighthouse en déduisait qu'il fallait MapLibre pour afficher la
+   barre. `demarrage.js` — seul script de `index.html` — attend le premier
+   affichage (observateur `paint`), puis insère les scripts dans l'ordre des
+   balises `<link rel="preload" as="script">`, qui les ont fait télécharger tout
+   de suite. Bénéfice réel : à la réouverture de l'appli, les scripts sortent
+   instantanément du cache, et la barre s'affiche désormais avant l'analyse de
+   MapLibre au lieu d'après. Garde-fous : démarrage immédiat si l'onglet est en
+   arrière-plan, et de toute façon au bout d'une seconde.
+
+Mesure Lighthouse mobile, quatre passes alternées, mêmes conditions (les deux
+versions servies en local, compressées) :
+
+| | Version en ligne | Avec ces corrections |
+|---|---|---|
+| Performance | 64, 62, 65, 63 | 71, 71, 71, 71 |
+| Premier affichage | 2,7 s | 0,9 s |
+| Temps de blocage | 1,4 à 2,2 s | 2,5 s |
+| Indice de vitesse | 3,5 s | 3,1 s |
+
+Le temps de blocage affiché monte un peu : le même travail tombe maintenant après
+le premier affichage, donc dans la fenêtre que Lighthouse compte. Mesuré
+autrement (processeur réellement ralenti 4 fois, `tests/blocage.mjs`), il passe de
+564 à environ 400 ms, et l'occupation du fil principal de 1 250 à 780 ms.
+
+**Trois pièges de mesure rencontrés ici.**
+
+- Le serveur de développement ne compressait rien : Lighthouse y simulait un
+  premier affichage à 7 s, et tout ce qui se passait avant échappait au décompte
+  du blocage. `build/serveur.py` compresse désormais en gzip comme GitHub Pages ;
+  la mesure locale donne alors 62 à 65, comme le site publié.
+- Une première version du lanceur a donné **100** aux quatre passes… parce qu'elle
+  cassait l'appli : Lighthouse notait une page sans carte. Un score qui bondit se
+  vérifie en regardant ce que la page a réellement chargé.
+- Deux séries mesurées à des moments différents ne se comparent pas (le blocage
+  varie du simple au double) : `tests/comparer.mjs` alterne les passes.
+  Le lanceur avait d'ailleurs été essayé une première fois puis retiré, à tort :
+  mesuré sur le serveur non compressé, il ne montrait rien.
+Lancer les scripts après le premier affichage avait été essayé à ce moment-là
+puis retiré, faute d'effet mesurable — à tort, voir § 12.1.
 
 **Relecture indépendante.** Un sous-agent qui n'avait pas vu le travail a relu la
 branche. Son constat le plus grave : en vrai mode avion (`navigator.onLine` faux),

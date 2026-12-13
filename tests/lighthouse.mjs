@@ -9,14 +9,14 @@ import lighthouse from 'lighthouse';
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ARGS, CAPTURES, serveur } from './e2e/outils.mjs';
+import { ARGS_MESURE, CAPTURES, adresseMesure, serveur } from './e2e/outils.mjs';
 
 const adresse = process.argv[2];
 const srv = adresse ? null : await serveur(8145);
-const cible = adresse || srv.url;
+const cible = adresse || adresseMesure(8145);   // pas « localhost » : configuration du site publié
 const nom = adresse ? 'site-publie' : 'local';
 const port = 9300 + Math.floor(Math.random() * 500);
-const nav = await chromium.launch({ args: [...ARGS, '--remote-debugging-port=' + port] });
+const nav = await chromium.launch({ args: [...ARGS_MESURE, '--remote-debugging-port=' + port] });
 try {
   const { lhr } = await lighthouse(cible, { port, output: 'json', logLevel: 'error',
     onlyCategories: ['performance', 'accessibility', 'best-practices', 'seo'] });

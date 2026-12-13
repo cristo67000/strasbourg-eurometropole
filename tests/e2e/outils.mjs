@@ -69,3 +69,11 @@ export function mardiCouvert(heure = 15) {
   while (d.getDay() !== 2 || feries.includes((d.getMonth() + 1) + '-' + d.getDate())) d.setDate(d.getDate() + 1);
   return d;
 }
+
+/* Pour les mesures de performance : l'appli garde la validation du style
+   sous localhost (développement, tests) et s'en passe ailleurs. On fait donc
+   pointer un nom d'hôte de fantaisie sur la machine locale, et on mesure
+   sous ce nom la configuration réellement publiée. */
+export const HOTE_MESURE = 'mesure.test';
+export const ARGS_MESURE = [...ARGS, `--host-resolver-rules=MAP ${HOTE_MESURE} 127.0.0.1`];
+export const adresseMesure = (port) => `http://${HOTE_MESURE}:${port}/`;

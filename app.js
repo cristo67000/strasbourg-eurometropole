@@ -104,6 +104,14 @@ var Carte = (function () {
   appliquerTheme();
 
   // ---------- Carte ----------
+
+  /* MapLibre vérifie chaque style qu'on lui donne (une centaine de couches,
+     autant d'expressions) : 25 ms de fil principal au démarrage, soit 100 ms
+     sur un téléphone modeste, pour un style fabriqué par notre propre code et
+     déjà vérifié. On garde donc la vérification là où elle sert — en
+     développement et dans les tests, servis depuis localhost — et on s'en
+     passe sur le site publié. */
+  var VALIDER_STYLE = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   var carte = new maplibregl.Map({
     container: "carte",
     style: construireStyle(theme),
@@ -113,6 +121,7 @@ var Carte = (function () {
     maxZoom: 19,
     maxBounds: LIMITES,
     attributionControl: { compact: true },
+    validateStyle: VALIDER_STYLE,
     // noms lus par les lecteurs d'écran : MapLibre les livre en anglais
     locale: {
       "AttributionControl.ToggleAttribution": "Afficher ou masquer les crédits de la carte",
@@ -211,7 +220,7 @@ var Carte = (function () {
     if (nouveau === theme) return;
     theme = nouveau;
     appliquerTheme();
-    carte.setStyle(construireStyle(theme));
+    carte.setStyle(construireStyle(theme), { validate: VALIDER_STYLE });
   }
 
   function basculerTheme() {

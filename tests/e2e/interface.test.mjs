@@ -105,3 +105,29 @@ test('relecture — le trajet affiché survit à un changement de thème', async
   await page.waitForFunction(() => { const s = Carte.instance().getSource('trajet'); return s && s.serialize().data.features.length === 1; }, null, { timeout: 8000 });
   await ctx.close();
 });
+
+test('chargement — la page s\'affiche avant que MapLibre ne s\'exécute', async () => {
+  // demarrage.js attend le premier affichage pour lancer les scripts : sans
+  // lui, l'écran reste blanc le temps d'analyser MapLibre.
+  const ctx = await nav.newContext(optionsMobile());
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    let valeur;
+    Object.defineProperty(window, 'maplibregl', {
+      configurable: true,
+      get: () => valeur,
+      set: (v) => { valeur = v; window.__maplibreA = performance.now(); },
+    });
+  });
+  await page.goto(srv.url); await pret(page);
+  const t = await page.evaluate(() => ({
+    affichage: performance.getEntriesByName('first-contentful-paint')[0].startTime,
+    maplibre: window.__maplibreA,
+    ordre: [...document.querySelectorAll('body > script[src]')].map((s) => s.getAttribute('src')),
+    precharges: [...document.querySelectorAll('link[rel="preload"][as="script"]')].map((l) => l.getAttribute('href')),
+  }));
+  assert.ok(t.affichage <= t.maplibre, `premier affichage à ${Math.round(t.affichage)} ms, MapLibre exécuté à ${Math.round(t.maplibre)} ms`);
+  assert.deepEqual(t.ordre.slice(1), t.precharges, 'les scripts sont lancés dans l\'ordre des balises preload');
+  assert.equal(t.precharges[t.precharges.length - 1], 'transports.js', 'transports.js, qui amorce l\'appli, est chargé en dernier');
+  await ctx.close();
+});

@@ -9,6 +9,15 @@ build n'est nécessaire. `node_modules/` et `captures/` ne sont pas versionnés.
 | Pipeline Python (`build/`) | `python -m unittest discover -s tests/python` | Python 3.11 |
 | Parcours dans le navigateur, hors-ligne, accessibilité | `node --test --test-concurrency=1 "tests/e2e/*.test.mjs"` | `cd tests && npm install && npx playwright install chromium` |
 
+Mesures de performance (mêmes dépendances que les tests navigateur) :
+`node tests/lighthouse.mjs [adresse]`, `node tests/blocage.mjs [adresse] [passes]`
+et `node tests/comparer.mjs <dossier de référence> [passes]`. Les mesures locales
+servent le dépôt compressé, sous le nom d'hôte `mesure.test` : l'appli garde la
+validation du style MapLibre sous `localhost` et s'en passe ailleurs, on mesure
+donc ainsi la configuration du site publié. (Sous ce nom d'hôte la page n'est pas
+en HTTPS : Lighthouse baisse la note « bonnes pratiques », sans rapport avec le
+site réel.)
+
 Principes :
 
 - **Les scripts de l'appli sont testés tels quels.** `unitaires/charger.mjs`

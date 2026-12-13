@@ -41,7 +41,12 @@ var Pwa = (function () {
 
   function enregistrerServiceWorker() {
     if (!support()) return;
-    window.addEventListener("load", function () {
+    // ce script est lancé par demarrage.js, parfois après l'événement « load »
+    var quandCharge = function (f) {
+      if (document.readyState === "complete") f();
+      else window.addEventListener("load", f);
+    };
+    quandCharge(function () {
       navigator.serviceWorker.register("sw.js").then(function (reg) {
         // `controller` absent = toute première installation : rien à annoncer
         if (reg.waiting && navigator.serviceWorker.controller) {

@@ -34,7 +34,7 @@
  * l'appli, quand plus aucune page n'utilise l'ancien.
  */
 
-const BUILD = '2026-12-13.fbafb7b7'; // écrit par build/manifeste.py — ne pas modifier à la main
+const BUILD = '2026-12-13.0aeadb28'; // écrit par build/manifeste.py — ne pas modifier à la main
 const APP_CACHE = 'strasbourg-app-' + BUILD;
 const TILES_CACHE = 'strasbourg-tuiles-v1';
 const CLE_TUILES = 'data/tiles.pmtiles';

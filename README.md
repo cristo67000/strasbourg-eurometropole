@@ -97,7 +97,8 @@ de décembre 2026 ; tests automatiques sans build — voir
 ## Lancer en local
 
 Le serveur standard de Python ne gère pas les requêtes HTTP *Range* dont
-PMTiles a besoin ; utiliser le serveur fourni :
+PMTiles a besoin ; utiliser le serveur fourni (il compresse aussi en gzip, comme
+GitHub Pages) :
 
 ```
 python build/serveur.py 8135
@@ -178,9 +179,15 @@ node --test "tests/unitaires/*.test.mjs"
 python -m unittest discover -s tests/python
 node --test --test-concurrency=1 "tests/e2e/*.test.mjs"
 node tests/lighthouse.mjs
+node tests/blocage.mjs
+node tests/comparer.mjs <dossier d'une autre version>
 ```
 
-Les deux dernières commandes demandent `cd tests && npm install && npx playwright
+Les trois dernières mesurent la performance : Lighthouse seul, temps de blocage du
+fil principal, et Lighthouse en passes alternées entre deux versions (la seule
+façon de comparer : une passe isolée varie du simple au double).
+
+Tout sauf les deux premières commandes demande `cd tests && npm install && npx playwright
 install chromium` (outils de développement, jamais chargés par l'appli).
 
 ## Crédits et licences

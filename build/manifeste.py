@@ -34,6 +34,7 @@ FICHIERS_RACINE = [
     "index.html",
     "style.css",
     "manifest.webmanifest",
+    "demarrage.js",
     "outils.js",
     "app.js",
     "reseau.js",
