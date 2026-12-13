@@ -914,7 +914,8 @@ Chaque phase livre une app utilisable ; le temps réel arrive volontairement en 
 ## 12. Audit de décembre 2026
 
 Rapport complet, preuves et captures avant/après : `docs/audit-2026-12.md`. Onze
-lots, livrés sur la branche `audit-2026-12`.
+lots, livrés sur la branche `audit-2026-12`, fusionnée dans `master` et mise en
+ligne le 13/12/2026.
 
 **Ce qui a été fait, et pourquoi.**
 
@@ -977,8 +978,14 @@ chargement complet observé 1,7–2,0 s → 0,7–0,8 s, poids de la page 2 903 
 versions : le serveur de développement ne compresse rien, et Lighthouse *simule*
 le premier affichage (7 à 8 s) alors qu'il est *observé* vers 0,5 s. Une passe
 isolée a donné 67 par hasard d'ordonnancement ; il faut toujours plusieurs passes
-de chaque version. Le chiffre qui compte est celui du site publié (69 avant
-l'audit), à refaire après la mise en ligne : `node tests/lighthouse.mjs <adresse>`.
+de chaque version (`node tests/lighthouse.mjs`, avec une adresse pour le site publié).
+
+Sur le site publié : 69 avant l'audit (une seule passe), puis 60, 65 et 65 après la
+mise en ligne ; premier affichage inchangé (2,5 s), accessibilité 100, poids en
+baisse, mais temps de blocage mesuré plus haut (1,2 s → 2,5 à 3,7 s). L'ancienne
+version n'étant plus en ligne, on ne peut pas dire si c'est une régression ou du
+bruit ; en local, à conditions égales, les deux versions se valent. **Leçon :
+mesurer le site publié plusieurs fois AVANT de publier**, pas une seule.
 Essayé puis retiré : lancer les scripts après le premier affichage n'apportait
 rien de mesurable — le navigateur dessine déjà la barre avant de les exécuter.
 
@@ -997,5 +1004,5 @@ recherche plafonnée à 60 résultats, rues en tête ; texte parasite dans « Me
 tests qui dépendaient de la date du jour.
 
 **Ce qui reste non vérifié** : le comportement sur un iPhone réel (stockage, mémoire
-du service worker) ; le Worker du mode en ligne, faute de tokens ; le score
-Lighthouse du site publié, tant que la branche n'est pas en ligne.
+du service worker) ; le Worker du mode en ligne, faute de tokens ; l'origine de
+l'écart de performance mesuré sur le site publié (ci-dessus).
