@@ -1044,6 +1044,19 @@ versions servies en local, compressées) :
 | Temps de blocage | 1,4 à 2,2 s | 2,5 s |
 | Indice de vitesse | 3,5 s | 3,1 s |
 
+**Confirmé sur le site publié** après la mise en ligne (build `2026-12-13.0aeadb28`),
+Lighthouse mobile :
+
+| | Avant l'audit (1 passe) | Après l'audit (6 passes) | Avec ces corrections (4 passes) |
+|---|---|---|---|
+| Performance | 69 | 60 à 65 | 70, 71, 71, 71 |
+| Premier affichage | 2,5 s | 2,4 à 2,6 s | 0,9 à 1,0 s |
+| Temps de blocage | 1,2 s | 2,5 à 3,9 s | 2,0 à 3,0 s |
+| Indice de vitesse | 3,9 s | 3,3 à 4,6 s | 2,6 à 3,2 s |
+
+La mesure locale (71 aux quatre passes) avait donc prédit le résultat au point
+près : servi compressé, le serveur de développement est un bon banc d'essai.
+
 Le temps de blocage affiché monte un peu : le même travail tombe maintenant après
 le premier affichage, donc dans la fenêtre que Lighthouse compte. Mesuré
 autrement (processeur réellement ralenti 4 fois, `tests/blocage.mjs`), il passe de
