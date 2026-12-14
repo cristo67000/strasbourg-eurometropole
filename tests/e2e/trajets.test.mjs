@@ -375,6 +375,20 @@ test('trace GPS — page fermée par le système en plein enregistrement : la tr
   await ctx.close();
 });
 
+test('« À propos » — ce que demandent les conditions d\'usage du serveur de routage', async () => {
+  const { ctx, page } = await ouvrir();
+  await page.evaluate(() => Apropos.ouvrirApropos());
+  await page.waitForSelector('.apropos');
+  const liens = await page.evaluate(() => [...document.querySelectorAll('#fiche-corps a')].map((a) => a.getAttribute('href')));
+  assert.ok(liens.includes('mailto:cristo67apps@gmail.com'), 'adresse de contact de l\'exploitant');
+  assert.ok(liens.includes('https://www.openstreetmap.org/fixthemap'), 'lien pour signaler une erreur de carte');
+  assert.ok(liens.includes('https://www.openstreetmap.org/copyright'), 'crédit OpenStreetMap');
+  const texte = await page.locator('#fiche-corps').innerText();
+  assert.match(texte, /Valhalla de l'association FOSSGIS/);
+  assert.match(texte, /Une seule exception, et seulement à votre demande/);
+  await ctx.close();
+});
+
 test('ergonomie et accessibilité — nouveaux écrans : cibles de 44 px, axe sans défaut, clair et sombre', async () => {
   const ECRANS = {
     'itinéraire à vélo': async (page) => { await definir(page); await page.locator('#chip-itineraire').click(); await mode(page, 'À vélo'); await calculer(page); await page.waitForSelector('.resume-trajet'); await page.getByRole('button', { name: 'Garder cet itinéraire' }).click(); await page.waitForSelector('.ligne-garde'); await page.locator('details.repli summary').click(); },

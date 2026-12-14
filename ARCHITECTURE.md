@@ -369,7 +369,7 @@ lues le 14/12/2026 ; elles valent pour `valhalla1.openstreetmap.de`) :
 | Une requête par seconde et par utilisateur au plus (100 par seconde pour tous les utilisateurs du serveur réunis) | Respecté : une requête par appui, bouton neutralisé pendant le calcul |
 | Origine annoncée (HTTP Referrer) | Fait (`referrerPolicy: origin`) — une première version l'effaçait, à tort |
 | Crédit OpenStreetMap et lien `openstreetmap.org/fixthemap` | Fait, dans « À propos » |
-| **Adresse électronique de l'exploitant facile à trouver sur le site** | **Non fait : à décider par le propriétaire** (aucune adresse n'est publiée aujourd'hui) |
+| Adresse électronique de l'exploitant facile à trouver sur le site | Fait : rubrique « Contact » d'« À propos » (`CONTACT` dans `apropos.js`) |
 | Adresses des services non codées en dur (recommandation) | Non suivi : une constante dans `trajets.js`, corrigée par une mise à jour de l'appli |
 | « Les sites à fort trafic ne sont en général pas autorisés » ; usage commercial seulement s'il est accessoire | Vrai tant que l'appli reste confidentielle |
 
