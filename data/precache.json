@@ -1,5 +1,5 @@
 {
-  "build": "2026-12-13.0aeadb28",
+  "build": "2026-12-14.6a1bc6a4",
   "fichiers": [
     "index.html",
     "style.css",
@@ -16,6 +16,8 @@
     "temps-reel.js",
     "transports.js",
     "apropos.js",
+    "trajets.js",
+    "traces.js",
     "pwa.js",
     "data/rues.json",
     "data/reseau.json",

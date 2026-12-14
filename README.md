@@ -84,6 +84,20 @@ Maison Vitale…) ont leur propre pictogramme sur la carte ; les six autres cat�
 sont déjà affichées par le fond de carte — voir
 [ARCHITECTURE.md § 5.1](ARCHITECTURE.md#51-commerces-et-services-restaurants-cafés-bars-bureaux-de-poste-librairies-médiathèques-pharmacies-épiceries-bio--réalisé).
 
+**Itinéraires à pied et à vélo, trace GPS** (décembre 2026) : le panneau
+« Itinéraire » propose trois modes — Transports (calcul sur l'appareil, inchangé),
+À pied, À vélo. Départ et destination : un lieu de la recherche, la position, ou un
+point choisi sur la carte (bouton 📍, viseur au centre). À pied et à vélo, le calcul
+est demandé au serveur public Valhalla de l'association FOSSGIS (BRouter en
+secours), profil vélo privilégiant pistes et bandes cyclables ; l'appli affiche le
+tracé, la distance, la durée estimée et la feuille de route, et l'exporte en GPX.
+Un itinéraire peut être gardé sur l'appareil pour être revu sans réseau. Le bouton
+● de la carte enregistre le trajet réellement parcouru (démarrer / arrêter), qui
+s'exporte lui aussi en GPX. **Seule exception à « rien ne sort de l'appareil »** :
+le départ et l'arrivée d'un itinéraire à pied ou à vélo, envoyés au serveur de
+calcul quand on appuie sur « Calculer » — la trace GPS, elle, ne sort jamais. Voir
+[ARCHITECTURE.md § 3.7](ARCHITECTURE.md#37-itinéraires-à-pied-et-à-vélo-trace-gps--réalisé-décembre-2026).
+
 **Audit de décembre 2026** (rapport : [docs/audit-2026-12.md](docs/audit-2026-12.md)) :
 horaires CTS et TER régénérés (valables jusqu'à fin mai 2027) avec leur période de
 validité affichée et un avertissement avant expiration ; hors-ligne fiabilisé (l'appli
@@ -198,6 +212,9 @@ install chromium` (outils de développement, jamais chargés par l'appli).
 - Horaires des trains : [GTFS SNCF](https://transport.data.gouv.fr/datasets/horaires-sncf) (ODbL)
 - Descriptions des musées : [data.strasbourg.eu](https://data.strasbourg.eu), jeu
   `lieux_culture` ; photos : Wikimedia Commons, crédit sous chaque photo
+- Itinéraires à pied et à vélo : serveur public [Valhalla](https://valhalla.openstreetmap.de)
+  de l'association FOSSGIS, et [BRouter](https://brouter.de) en secours, sur les données
+  OpenStreetMap — services bénévoles, sans garantie de disponibilité
 - Tuiles : [Protomaps](https://protomaps.com) (builds quotidiennes libres)
 - Rendu : [MapLibre GL JS](https://maplibre.org) (BSD), [PMTiles](https://github.com/protomaps/PMTiles) (BSD)
 - Polices Noto (OFL, voir `assets/glyphs/OFL.txt`)

@@ -5,7 +5,7 @@ build n'est nécessaire. `node_modules/` et `captures/` ne sont pas versionnés.
 
 | Quoi | Commande (depuis la racine du dépôt) | Dépendances |
 |---|---|---|
-| Logique JS (horaires d'ouverture, calendriers GTFS, itinéraires, codec) | `node --test "tests/unitaires/*.test.mjs"` | Node ≥ 20, rien d'autre |
+| Logique JS (horaires d'ouverture, calendriers GTFS, itinéraires, trajets à pied et à vélo, GPX, trace GPS, codec) | `node --test "tests/unitaires/*.test.mjs"` | Node ≥ 20, rien d'autre |
 | Pipeline Python (`build/`) | `python -m unittest discover -s tests/python` | Python 3.11 |
 | Parcours dans le navigateur, hors-ligne, accessibilité | `node --test --test-concurrency=1 "tests/e2e/*.test.mjs"` | `cd tests && npm install && npx playwright install chromium` |
 
@@ -39,7 +39,15 @@ Principes :
 - Les tests navigateur lancent eux-mêmes `build/serveur.py` (ports 8141 et
   suivants) et Chromium en rendu logiciel (MapLibre a besoin de WebGL).
 
-Pièges rencontrés : `page.clock.install()` fige les minuteries de la page et
+- **Aucun test n'appelle un serveur de routage réel** : `trajets.test.mjs` leur
+  substitue de faux serveurs (`fetch` remplacé dans les tests unitaires,
+  `context.route` dans le navigateur), et la position vient de l'émulation du
+  navigateur. Les tests vérifient aussi ce qui part : deux points et un profil,
+  rien sans appui sur « Calculer ».
+
+Pièges rencontrés : une trace GPS simulée doit laisser passer le temps d'un vrai
+déplacement entre deux positions, sinon le filtre anti-saut les écarte ;
+`page.clock.install()` fige les minuteries de la page et
 bloque le chargement de la carte — utiliser `page.clock.setFixedTime()` ;
 les tableaux sortis du contexte isolé n'ont pas le même prototype que ceux du
 test — passer par `plat()` avant `deepEqual`.

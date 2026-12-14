@@ -726,6 +726,8 @@ var Transports = (function () {
     // un appel à un module pas encore chargé, en mode avion seulement) ne doit
     // pas empêcher les suivants, ni le chargement du réseau plus bas.
     [["itinéraires", function () { Itineraires.initialiser(); }],
+     ["trajets à pied et à vélo", function () { Trajets.initialiser(carte); }],
+     ["trace GPS", function () { Traces.initialiser(carte); }],
      ["musées", function () { Musees.initialiser(carte); }],
      ["commerces", function () { Commerces.initialiser(carte); }],
      ["lieux personnels", function () { Poi.initialiser(carte); }],

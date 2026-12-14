@@ -166,8 +166,11 @@ var Carte = (function () {
   // ---------- contrôles (colonne de droite, sous la barre) ----------
   carte.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
 
-  /* La position ne quitte jamais l'appareil. On retient la dernière connue
-     pour proposer « Ma position » comme départ d'itinéraire sans redemander. */
+  /* La position ne quitte jamais l'appareil — à une exception près, voulue
+     et annoncée : le départ d'un itinéraire à pied ou à vélo, envoyé au
+     serveur de calcul quand l'utilisateur appuie sur « Calculer » (trajets.js).
+     On retient la dernière position connue pour proposer « Ma position »
+     comme départ d'itinéraire sans redemander. */
   var dernierePosition = null;
   var controlePosition = new maplibregl.GeolocateControl({
     positionOptions: { enableHighAccuracy: true },
@@ -202,7 +205,12 @@ var Carte = (function () {
   // le nom commence par le texte visible (« 3D »), pour la commande vocale
   btn3D.setAttribute("aria-label", "3D : vue en relief des bâtiments");
   btn3D.setAttribute("aria-pressed", "false");
-  carte.addControl(groupeBoutons([btnReseau, btn3D]), "top-right");
+  // ouvre le panneau « Trace GPS » (traces.js) ; enfoncé pendant un enregistrement
+  var btnTrace = Outils.bouton("●", "bouton-carte");
+  btnTrace.id = "btn-trace";
+  btnTrace.setAttribute("aria-label", "Trace GPS : enregistrer mon trajet");
+  btnTrace.setAttribute("aria-pressed", "false");
+  carte.addControl(groupeBoutons([btnReseau, btn3D, btnTrace]), "top-right");
 
   carte.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
 
@@ -465,6 +473,79 @@ var Carte = (function () {
     return null;
   }
 
+  // ---------- cadrage ----------
+
+  /* Cadre la carte sur une suite de points [lon, lat…], dans la partie que
+     ni la barre ni la fiche ouverte ne recouvrent : sur téléphone la fiche
+     occupe le bas de l'écran, sur grand écran un bloc à gauche. */
+  function cadrer(points) {
+    if (!points || !points.length) return;
+    var bornes = new maplibregl.LngLatBounds();
+    points.forEach(function (p) { bornes.extend([p[0], p[1]]); });
+    var marges = { top: 130, bottom: 40, left: 40, right: 60 };
+    var fiche = document.getElementById("fiche");
+    if (fiche && !fiche.hidden) {
+      var r = fiche.getBoundingClientRect();
+      if (r.width >= window.innerWidth - 2) marges.bottom = Math.round(r.height) + 30;
+      else marges.left = Math.round(r.right) + 30;
+    }
+    // sur un petit écran tenu en paysage, les marges peuvent dépasser la carte
+    if (marges.top + marges.bottom > window.innerHeight - 80) { marges.top = 60; marges.bottom = 40; }
+    if (marges.left + marges.right > window.innerWidth - 80) { marges.left = 40; marges.right = 40; }
+    carte.fitBounds(bornes, { padding: marges, maxZoom: 17, duration: 700 });
+  }
+
+  // ---------- choix d'un point sur la carte ----------
+
+  /* Un viseur fixe au centre de la carte, qu'on déplace dessous, puis un
+     bouton pour valider. Plus précis qu'un toucher (le doigt cache le point
+     visé), et sans conflit avec les arrêts, musées et commerces, qui ouvrent
+     déjà leur fiche quand on les touche. Promesse de { lat, lon }, ou de null
+     si l'utilisateur renonce. Les éléments ne sont créés qu'au premier usage. */
+  var choix = null;        // { viseur, barre, texte, resoudre }
+
+  function terminerChoix(point) {
+    if (!choix || !choix.resoudre) return;
+    var resoudre = choix.resoudre;
+    choix.resoudre = null;
+    choix.viseur.hidden = true;
+    choix.barre.hidden = true;
+    resoudre(point);
+  }
+
+  function choisirPoint(consigne) {
+    if (!choix) {
+      choix = { viseur: Outils.el("div"), barre: Outils.el("div"), texte: Outils.el("p"), resoudre: null };
+      choix.viseur.id = "viseur";
+      choix.viseur.setAttribute("aria-hidden", "true");
+      choix.barre.id = "choix-point";
+      // « region » nommée : un repère de page, comme la fiche qu'elle remplace
+      choix.barre.setAttribute("role", "region");
+      choix.barre.setAttribute("aria-label", "Choix d'un point sur la carte");
+      choix.texte.id = "choix-point-texte";
+      choix.texte.tabIndex = -1;
+      choix.barre.appendChild(choix.texte);
+      var actions = Outils.el("div", "actions");
+      actions.appendChild(Outils.bouton("Choisir ce point", "btn-principal", function () {
+        var c = carte.getCenter();
+        terminerChoix({ lat: c.lat, lon: c.lng });
+      }));
+      actions.appendChild(Outils.bouton("Annuler", null, function () { terminerChoix(null); }));
+      choix.barre.appendChild(actions);
+      document.body.appendChild(choix.viseur);
+      document.body.appendChild(choix.barre);
+      document.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape" && choix.resoudre) terminerChoix(null);
+      });
+    }
+    terminerChoix(null);             // un choix resté ouvert est abandonné
+    choix.texte.textContent = consigne;
+    choix.viseur.hidden = false;
+    choix.barre.hidden = false;
+    choix.texte.focus({ preventScroll: true });
+    return new Promise(function (resolve) { choix.resoudre = resolve; });
+  }
+
   return {
     instance: function () { return carte; },
     themeSombre: function () { return theme === "sombre"; },
@@ -476,6 +557,8 @@ var Carte = (function () {
     definirEntreesRecherche: definirEntreesRecherche,
     brancherRecherche: brancherRecherche,
     chercher: chercher,
-    positionConnue: positionConnue
+    positionConnue: positionConnue,
+    cadrer: cadrer,
+    choisirPoint: choisirPoint
   };
 })();

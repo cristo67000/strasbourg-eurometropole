@@ -46,6 +46,8 @@ FICHIERS_RACINE = [
     "temps-reel.js",
     "transports.js",
     "apropos.js",
+    "trajets.js",
+    "traces.js",
     "pwa.js",
 ]
 FICHIERS_DATA = [
