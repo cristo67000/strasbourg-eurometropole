@@ -353,8 +353,10 @@ Sa durée à vélo suppose 22 km/h en ville : elle est recalculée à 15 km/h (4
 **Limites, à connaître.** Ce sont des serveurs de démonstration tenus par des
 bénévoles : aucune garantie de disponibilité, usage raisonnable exigé (limitation
 de débit côté serveur). Valhalla demande aux applis publiées de s'annoncer par un
-en-tête `X-Client-Id` (fait : le nom du site, identique pour tous) **et de le
-signaler dans ses discussions GitHub — à faire par le propriétaire du dépôt.** Pas
+en-tête `X-Client-Id` (fait : le nom du site, identique pour tous) et de le
+signaler dans ses discussions GitHub (fait le 14/12/2026, pour un essai en usage
+personnel : `valhalla/valhalla`, discussion 6601 — à compléter là-bas avant toute
+diffusion plus large). Pas
 d'itinéraire sans réseau, sauf ceux déjà gardés. Les données sont celles
 d'OpenStreetMap chez le serveur, pas celles du fond de carte embarqué : un écart de
 quelques semaines est possible. Durées indicatives.
