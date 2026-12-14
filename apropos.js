@@ -4,6 +4,11 @@
 "use strict";
 
 var Apropos = (function () {
+  /* Adresse de l'exploitant, à trouver facilement sur le site : c'est une
+     exigence des conditions d'usage des serveurs FOSSGIS, que l'appli
+     interroge pour les itinéraires à pied et à vélo (ARCHITECTURE.md § 3.7). */
+  var CONTACT = "cristo67apps@gmail.com";
+
   // ---------- validité des horaires ----------
 
   function quandFin(v) {
@@ -186,6 +191,13 @@ var Apropos = (function () {
         if (s) place.textContent = "Place utilisée : " + Pwa.tailleLisible(s.utilise) + ".";
         else place.remove();
       });
+
+      corps.appendChild(Outils.el("h3", null, "Contact"));
+      var contact = paragraphe(corps, "Une question, une erreur dans l'appli ? Écrivez à");
+      var courriel = Outils.el("a", null, CONTACT);
+      courriel.href = "mailto:" + CONTACT;
+      contact.appendChild(document.createTextNode(" "));
+      contact.appendChild(courriel);
     }).catch(function (e) {
       Transports.ouvrirFiche("À propos et données", "").textContent =
         "Informations indisponibles : " + Outils.messageErreur(e) + ".";
