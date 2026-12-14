@@ -147,6 +147,9 @@ var Apropos = (function () {
       var osm = paragraphe(corps, "Fond de carte, rues, tracés des lignes, musées et commerces : " +
         "© les contributeurs OpenStreetMap (licence ODbL).");
       lien(osm, "https://www.openstreetmap.org/copyright", "openstreetmap.org/copyright");
+      // demandé par les conditions d'usage des serveurs FOSSGIS (§ 3.7), et utile en soi
+      var erreurCarte = paragraphe(corps, "Une rue manquante, un chemin mal tracé ? La carte se corrige à la source :");
+      lien(erreurCarte, "https://www.openstreetmap.org/fixthemap", "signaler une erreur sur OpenStreetMap");
       var dates = Outils.el("ul", "apropos");
       [["Fond de carte", v.tuiles && v.tuiles.donnees_osm],
        ["Rues", v.rues && v.rues.date],

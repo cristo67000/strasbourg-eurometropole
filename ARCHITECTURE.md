@@ -359,6 +359,24 @@ d'itinéraire sans réseau, sauf ceux déjà gardés. Les données sont celles
 d'OpenStreetMap chez le serveur, pas celles du fond de carte embarqué : un écart de
 quelques semaines est possible. Durées indicatives.
 
+**Conditions d'usage des serveurs FOSSGIS** (fossgis.de, « Nutzungsbedingungen »,
+lues le 14/12/2026 ; elles valent pour `valhalla1.openstreetmap.de`) :
+
+| Exigence | État |
+|---|---|
+| Une requête par seconde et par utilisateur au plus (100 par seconde pour tous les utilisateurs du serveur réunis) | Respecté : une requête par appui, bouton neutralisé pendant le calcul |
+| Origine annoncée (HTTP Referrer) | Fait (`referrerPolicy: origin`) — une première version l'effaçait, à tort |
+| Crédit OpenStreetMap et lien `openstreetmap.org/fixthemap` | Fait, dans « À propos » |
+| **Adresse électronique de l'exploitant facile à trouver sur le site** | **Non fait : à décider par le propriétaire** (aucune adresse n'est publiée aujourd'hui) |
+| Adresses des services non codées en dur (recommandation) | Non suivi : une constante dans `trajets.js`, corrigée par une mise à jour de l'appli |
+| « Les sites à fort trafic ne sont en général pas autorisés » ; usage commercial seulement s'il est accessoire | Vrai tant que l'appli reste confidentielle |
+
+Conséquence : ce serveur convient à une appli personnelle ou à petite audience.
+**Pour une appli diffusée largement, il faut un autre moteur** — une instance
+Valhalla à soi (même API : seule l'adresse change), un service à clé derrière le
+Worker Cloudflare du § 3.2, ou le graphe embarqué de Soest pour la marche. BRouter
+ne publie pas de conditions équivalentes ; il reste un secours, pas un socle.
+
 **Confidentialité : la seule exception à « rien ne sort de l'appareil ».** Elle est
 bornée par le code et vérifiée par des tests :
 
@@ -366,8 +384,9 @@ bornée par le code et vérifiée par des tests :
   départ et arrivée sont connus (§ 12) ne vaut que pour les transports ; sinon
   « M'y rendre » depuis une fiche aurait envoyé la position sans un geste ;
 - le serveur reçoit deux points arrondis à 5 décimales (un mètre) et un profil :
-  ni nom de lieu, ni identifiant, ni cookie (`credentials: omit`), ni adresse de la
-  page (`referrerPolicy: no-referrer`) ;
+  ni nom de lieu, ni identifiant, ni cookie (`credentials: omit`). Le nom du site
+  est annoncé (`referrerPolicy: origin`, en-tête `X-Client-Id`), comme l'exige le
+  serveur — c'est l'appli qui s'identifie, pas l'utilisateur ;
 - la phrase qui le dit est affichée dans le panneau **avant** l'appui, et reprise
   dans « À propos » ;
 - `connect-src` n'autorise que ces deux serveurs de plus ; un test compare la

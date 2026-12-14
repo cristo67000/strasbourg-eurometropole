@@ -153,10 +153,12 @@ var Trajets = (function () {
       headers: { "Content-Type": "application/json", "X-Client-Id": IDENTITE_APPLI },
       body: JSON.stringify(requeteValhalla(mode, depart, arrivee)),
       signal: signal,
-      // ni cookie ni adresse de la page : le serveur ne reçoit que la question
-      // (et, comme pour toute requête d'un site vers un autre, le nom du site)
+      // Pas de cookie. L'origine, elle, est annoncée : les conditions d'usage
+      // des serveurs FOSSGIS exigent « une indication d'origine valide (HTTP
+      // Referrer) ». « origin » n'envoie que le nom du site, jamais l'adresse
+      // complète de la page.
       credentials: "omit",
-      referrerPolicy: "no-referrer"
+      referrerPolicy: "origin"
     }).then(function (r) {
       if (r.ok) return r.json().then(function (j) { return lireValhalla(j, mode); });
       return r.json().catch(function () { return {}; }).then(function (j) {
