@@ -128,13 +128,14 @@ test('BRouter — altitude gardée, durée recalculée à une allure de ville', 
 
 // ---------- calcul : réseau, secours, erreurs ----------
 
-test('calcul — Valhalla répond : un seul appel, en POST, sans cookie ni adresse de page', async () => {
+test('calcul — Valhalla répond : un seul appel, en POST, sans cookie, origine annoncée', async () => {
   const { Trajets, appels } = monde({ 'valhalla1.openstreetmap.de': { json: VALHALLA_OK } });
   const it = await Trajets.calculer('pied', cathedrale, gare);
   assert.equal(appels.length, 1);
   assert.equal(appels[0].options.method, 'POST');
   assert.equal(appels[0].options.credentials, 'omit');
-  assert.equal(appels[0].options.referrerPolicy, 'no-referrer');
+  // exigé par les conditions d'usage de FOSSGIS : l'origine est annoncée (le nom du site, sans le chemin)
+  assert.equal(appels[0].options.referrerPolicy, 'origin');
   // demandé par le serveur public : le nom de l'appli, identique pour tous
   assert.deepEqual(plat(appels[0].options.headers), { 'Content-Type': 'application/json', 'X-Client-Id': 'cristo67000.github.io/strasbourg-eurometropole' });
   assert.doesNotMatch(appels[0].url, /48\./, 'aucune coordonnée dans l\'adresse');
