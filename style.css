@@ -1038,3 +1038,182 @@ details.solution summary::-webkit-details-marker { display: none; }
   font-size: 17px;
   color: var(--etoiles);
 }
+
+/* ---- itinéraires à pied et à vélo, trace GPS ---- */
+
+/* choix du mode : trois boutons égaux sur une ligne */
+.modes-itineraire {
+  display: flex;
+  gap: 6px;
+}
+
+.modes-itineraire .mode {
+  flex: 1 1 0;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  font-size: 14.5px;
+  font-weight: 600;
+  font-family: inherit;
+  color: var(--texte);
+  background: var(--survol);
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.modes-itineraire .mode[aria-pressed="true"] {
+  color: #ffffff;
+  background: var(--accent-plein);
+  border-color: var(--accent-plein);
+}
+
+.form-itineraire .note { margin-top: 2px; }
+
+.resume-trajet {
+  margin: 4px 0 0 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--texte);
+}
+
+.resultat-trajet .actions button:disabled { opacity: 0.6; cursor: default; }
+
+ol.etapes-trajet {
+  margin: 4px 0 0 0;
+  padding: 0 0 0 26px;
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: var(--texte);
+}
+
+ol.etapes-trajet li { padding: 5px 0; }
+
+ol.etapes-trajet small {
+  color: var(--texte-secondaire);
+  white-space: nowrap;
+}
+
+/* itinéraire gardé : la ligne s'ouvre, la croix supprime */
+.ligne-garde {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ligne-garde .carte-ligne { flex: 1 1 auto; min-width: 0; }
+
+.btn-retirer {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  font-size: 16px;
+  color: var(--texte-secondaire);
+  background: transparent;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* trace GPS */
+.trace-direct {
+  margin: 2px 0 0 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--texte);
+  font-variant-numeric: tabular-nums;
+}
+
+/* titres de liste rangés dans un bloc : ils y sont « premier enfant », et
+   perdraient sinon leur marge du haut */
+#fiche-corps .liste-traces h3,
+#fiche-corps .itineraires-gardes h3 { margin-top: 16px; }
+
+.bloc-trace {
+  padding: 8px 0 4px 0;
+  border-top: 1px solid var(--bordure);
+}
+
+.bloc-trace .note { margin-top: 2px; }
+
+.titre-trace {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--texte);
+}
+
+/* chip visible pendant un enregistrement, et bouton de la carte enfoncé */
+.chip.enregistrement {
+  color: var(--grave-texte);
+  background: var(--grave-fond);
+  border-color: var(--grave-bord);
+}
+
+.maplibregl-ctrl-group button.bouton-carte#btn-trace { color: #b3261e; }
+
+.maplibregl-ctrl-group button.bouton-carte#btn-trace[aria-pressed="true"] {
+  color: #ffffff;
+  background-color: #b3261e;
+}
+
+/* ---- choix d'un point sur la carte ---- */
+
+/* viseur fixe au centre de la carte : une croix cerclée, qui ne capte aucun
+   toucher (on déplace la carte dessous) */
+#viseur {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border: 3px solid var(--accent-plein);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #ffffff, inset 0 0 0 2px #ffffff;
+  pointer-events: none;
+}
+
+#viseur::before,
+#viseur::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: var(--accent-plein);
+}
+
+#viseur::before { width: 2px; height: 18px; margin: -9px 0 0 -1px; }
+#viseur::after { width: 18px; height: 2px; margin: -1px 0 0 -9px; }
+
+#choix-point {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom)) 14px;
+  background: var(--fond);
+  border-top: 1px solid var(--bordure);
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -3px 18px rgba(0, 0, 0, 0.25);
+}
+
+#choix-point-texte {
+  margin: 0;
+  font-size: 15px;
+  color: var(--texte);
+}
+
+#choix-point-texte:focus { outline: none; }   /* focus posé par le code */
+
+@media (min-width: 700px) {
+  #choix-point {
+    right: auto;
+    width: 440px;
+    margin: 0 10px 10px 10px;
+    border: 1px solid var(--bordure);
+    border-radius: 14px;
+  }
+}

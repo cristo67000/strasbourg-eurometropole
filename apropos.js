@@ -85,6 +85,8 @@ var Apropos = (function () {
     corps.appendChild(ligneMenu("Tarifs CTS", "Tickets et abonnements", Transports.ouvrirTarifs));
     corps.appendChild(ligneMenu("Carte hors ligne", "Installer le fond de carte sur l'appareil",
       Pwa.ouvrirPanneau));
+    corps.appendChild(ligneMenu("Trace GPS", "Enregistrer mon trajet, l'exporter en GPX",
+      function () { Traces.ouvrirPanneau(); }));
     corps.appendChild(ligneMenu("Mode en ligne", "Passages en temps réel (facultatif)",
       TempsReel.ouvrirPanneau));
     corps.appendChild(ligneMenu(
@@ -157,6 +159,13 @@ var Apropos = (function () {
       paragraphe(corps, "Descriptions des musées : Ville et Eurométropole de Strasbourg " +
         "(data.strasbourg.eu). Photos : Wikimedia Commons, auteur et licence sous chaque photo.");
 
+      corps.appendChild(Outils.el("h3", null, "Itinéraires à pied et à vélo"));
+      var routage = paragraphe(corps, "Calculés en ligne, à la demande, par le serveur public " +
+        "Valhalla de l'association FOSSGIS et, en secours, par BRouter — tous deux sur les données " +
+        "OpenStreetMap (ODbL). Services bénévoles, sans garantie de disponibilité.");
+      lien(routage, "https://valhalla.openstreetmap.de", "valhalla.openstreetmap.de");
+      lien(routage, "https://brouter.de", "brouter.de");
+
       corps.appendChild(Outils.el("h3", null, "Logiciels et polices"));
       var logiciels = paragraphe(corps, "Tuiles Protomaps ; rendu MapLibre GL JS et PMTiles " +
         "(licence BSD) ; polices Noto (licence OFL).");
@@ -164,8 +173,11 @@ var Apropos = (function () {
       lien(logiciels, "https://maplibre.org", "maplibre.org");
 
       corps.appendChild(Outils.el("h3", null, "Sur cet appareil"));
-      paragraphe(corps, "Votre position et vos lieux personnels restent sur cet appareil : " +
-        "ils ne sont envoyés nulle part.");
+      paragraphe(corps, "Votre position, vos lieux personnels et vos traces GPS restent sur cet " +
+        "appareil : ils ne sont envoyés nulle part.");
+      paragraphe(corps, "Une seule exception, et seulement à votre demande : quand vous appuyez " +
+        "sur « Calculer » pour un itinéraire à pied ou à vélo, le point de départ et le point " +
+        "d'arrivée sont envoyés au serveur de calcul. Aucun compte, aucun identifiant.");
       var place = paragraphe(corps, "");
       Pwa.etatStockage().then(function (s) {
         if (s) place.textContent = "Place utilisée : " + Pwa.tailleLisible(s.utilise) + ".";

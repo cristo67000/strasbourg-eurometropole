@@ -7,7 +7,12 @@
    proches sont relâchées à chaque amélioration.
 
    Marche d'accès et de sortie incluses ; la position de l'utilisateur ne quitte
-   jamais l'appareil. */
+   jamais l'appareil.
+
+   Le panneau « Itinéraire » propose aussi les modes « À pied » et « À vélo » :
+   ceux-là sont calculés en ligne (trajets.js), et seulement sur un appui sur
+   « Calculer » — c'est le seul cas où un départ et une arrivée sortent de
+   l'appareil. */
 "use strict";
 
 var Itineraires = (function () {
@@ -435,6 +440,29 @@ var Itineraires = (function () {
     return bloc;
   }
 
+  // ---------- mode de déplacement ----------
+
+  var CLE_MODE = "mode-itineraire";
+  var MODES = [["transports", "Transports"], ["pied", "À pied"], ["velo", "À vélo"]];
+  var mode = null;
+
+  /* Le dernier mode utilisé est repris à l'ouverture suivante. Sans le module
+     des trajets en ligne (script absent), il ne reste que les transports. */
+  function modeChoisi() {
+    if (typeof Trajets === "undefined") return "transports";
+    if (!mode) {
+      var memorise = null;
+      try { memorise = localStorage.getItem(CLE_MODE); } catch (e) { /* stockage refusé */ }
+      mode = memorise === "pied" || memorise === "velo" ? memorise : "transports";
+    }
+    return mode;
+  }
+
+  function definirMode(nouveau) {
+    mode = nouveau;
+    try { localStorage.setItem(CLE_MODE, nouveau); } catch (e) { /* stockage refusé */ }
+  }
+
   // ---------- formulaire ----------
 
   /* Champ « Départ » ou « Arrivée » : mêmes suggestions et même navigation au
@@ -463,14 +491,63 @@ var Itineraires = (function () {
     return { element: enveloppe, input: input };
   }
 
-  function ouvrir() {
-    var corps = Transports.ouvrirFiche("Itinéraire", "Calculé sur l'appareil, même sans connexion");
+  /* options.garderPosition : le panneau est seulement redessiné (changement
+     de mode, retour d'un choix sur la carte) — « Ma position » vient d'être
+     relevée, inutile de la redemander. options.focusMode : rendre le focus au
+     bouton du mode qu'on vient de choisir. */
+  function ouvrir(options) {
+    options = options || {};
+    var modeActif = modeChoisi();
+    var enLigne = modeActif !== "transports";
+    var corps = Transports.ouvrirFiche("Itinéraire", enLigne
+      ? "À pied et à vélo : calcul en ligne"
+      : "Calculé sur l'appareil, même sans connexion");
 
     // « Ma position » relevée à une ouverture précédente n'est plus fiable :
     // on la redemande (sans rien demander si l'accès n'est pas déjà accordé)
-    if (etat.depart && etat.depart.maPosition) etat.depart = null;
+    if (etat.depart && etat.depart.maPosition && !options.garderPosition) etat.depart = null;
 
     var form = Outils.el("div", "form-itineraire");
+
+    var boutonMode = null;
+    if (typeof Trajets !== "undefined") {
+      var choixMode = Outils.el("div", "modes-itineraire");
+      choixMode.setAttribute("role", "group");
+      choixMode.setAttribute("aria-label", "Mode de déplacement");
+      MODES.forEach(function (m) {
+        var b = Outils.bouton(m[1], "mode", function () {
+          if (m[0] === modeActif) return;
+          definirMode(m[0]);
+          // le tracé affiché appartient au mode qu'on quitte
+          Transports.effacerTrajet();
+          Trajets.effacer();
+          ouvrir({ garderPosition: true, focusMode: true });
+        });
+        b.setAttribute("aria-pressed", String(m[0] === modeActif));
+        if (m[0] === modeActif) boutonMode = b;
+        choixMode.appendChild(b);
+      });
+      form.appendChild(choixMode);
+    }
+
+    /* Bouton « choisir sur la carte » d'un champ : le panneau se ferme, le
+       viseur de Carte.choisirPoint prend le relais, puis le panneau revient. */
+    function boutonCarte(quoi) {
+      var b = Outils.bouton("📍", "btn-position");
+      b.setAttribute("aria-label", quoi === "depart"
+        ? "Choisir le point de départ sur la carte"
+        : "Choisir la destination sur la carte");
+      b.addEventListener("click", function () {
+        Transports.fermerFiche();
+        Carte.choisirPoint("Déplacez la carte pour amener " +
+          (quoi === "depart" ? "le point de départ" : "la destination") + " sous le viseur.")
+          .then(function (p) {
+            if (p) etat[quoi] = { lat: p.lat, lon: p.lon, nom: "Point sur la carte" };
+            ouvrir({ garderPosition: true });
+          });
+      });
+      return b;
+    }
     var champDepart = champLieu("Départ", etat.depart, function (lieu) {
       etat.depart = lieu;
       calculerSiPret();
@@ -485,9 +562,14 @@ var Itineraires = (function () {
     var btnPosition = Outils.bouton("◎", "btn-position");
     btnPosition.setAttribute("aria-label", "Partir de ma position");
     ligneDepart.appendChild(btnPosition);
+    ligneDepart.appendChild(boutonCarte("depart"));
     form.appendChild(ligneDepart);
-    form.appendChild(champArrivee.element);
+    var ligneArrivee = Outils.el("div", "ligne-champ");
+    ligneArrivee.appendChild(champArrivee.element);
+    ligneArrivee.appendChild(boutonCarte("arrivee"));
+    form.appendChild(ligneArrivee);
 
+    // date et heure ne servent qu'aux horaires des transports
     var ligneQuand = Outils.el("div", "ligne-champ");
     var maintenant = new Date();
     var champDate = Outils.el("input");
@@ -503,15 +585,23 @@ var Itineraires = (function () {
       String(maintenant.getMinutes()).padStart(2, "0");
     ligneQuand.appendChild(champDate);
     ligneQuand.appendChild(champHeure);
-    form.appendChild(ligneQuand);
+    if (!enLigne) form.appendChild(ligneQuand);
 
     var btnCalculer = Outils.bouton("Calculer l'itinéraire", "btn-calculer");
     form.appendChild(btnCalculer);
+    if (enLigne) {
+      // dit AVANT l'appui : c'est le seul envoi de l'appli vers un tiers
+      form.appendChild(Outils.el("p", "note", "En appuyant sur « Calculer », le départ et l'arrivée " +
+        "sont envoyés à un serveur de calcul d'itinéraires (Valhalla, de l'association FOSSGIS ; " +
+        "BRouter en secours). Rien d'autre n'est transmis, et rien avant cet appui."));
+    }
     corps.appendChild(form);
 
     var zoneResultats = Outils.el("div", "resultats-itineraire");
     zoneResultats.setAttribute("aria-live", "polite");
     corps.appendChild(zoneResultats);
+    var zoneGardes = Outils.el("div", "itineraires-gardes");
+    if (enLigne) corps.appendChild(zoneGardes);
 
     function message(texte, classe) {
       zoneResultats.textContent = "";
@@ -604,14 +694,70 @@ var Itineraires = (function () {
       });
     }
 
+    // ---- à pied, à vélo : calcul en ligne (trajets.js) ----
+
+    function inviter() {
+      if (navigator.onLine === false) { message(Trajets.texteHorsLigne(), "alerte"); return; }
+      message("Choisissez un départ et une arrivée — une suggestion, votre position (◎) ou un " +
+        "point sur la carte (📍) — puis « Calculer l'itinéraire ».");
+    }
+
+    function montrer(it) {
+      Trajets.rendreResultat(zoneResultats, it, {
+        surEffacer: inviter,
+        surGarde: function () { Trajets.rendreGardes(zoneGardes, rouvrir); }
+      });
+    }
+
+    /* Itinéraire gardé sur l'appareil : retracé sans aucun appel au réseau. */
+    function rouvrir(it) {
+      definirMode(it.mode);
+      etat.depart = it.depart;
+      etat.arrivee = it.arrivee;
+      Transports.effacerTrajet();
+      Trajets.afficher(it, false);
+      ouvrir({ garderPosition: true });     // redessine le panneau, qui montre l'itinéraire affiché
+      Carte.cadrer(it.geometrie);
+    }
+
+    function calculerEnLigne() {
+      if (!etat.depart || !etat.arrivee) { inviter(); return; }
+      message("Calcul en cours…");
+      btnCalculer.disabled = true;
+      Trajets.calculer(modeActif, etat.depart, etat.arrivee).then(function (it) {
+        btnCalculer.disabled = false;
+        // panneau refermé pendant l'attente : le tracé arrive quand même sur
+        // la carte, et le résultat sera là à la réouverture
+        Trajets.afficher(it, zoneResultats.isConnected);
+        if (zoneResultats.isConnected) {
+          montrer(it);
+          // le résultat est sous le formulaire : on l'amène en haut du panneau
+          corps.scrollTop = zoneResultats.offsetTop - corps.offsetTop;
+        }
+      }).catch(function (e) {
+        btnCalculer.disabled = false;
+        if (e.code === "annule" || !zoneResultats.isConnected) return;
+        message(e.message, e.code === "aucun" ? "note" : "alerte");
+      });
+    }
+
     // dès que départ et arrivée sont connus, le calcul part tout seul : le
-    // bouton ne sert plus qu'à recalculer après avoir changé la date ou l'heure
+    // bouton ne sert plus qu'à recalculer après avoir changé la date ou l'heure.
+    // Sauf à pied et à vélo : rien n'est envoyé sans un appui sur « Calculer ».
     function calculerSiPret() {
+      if (enLigne) return;
       if (etat.depart && etat.arrivee) calculer_();
     }
 
     btnPosition.addEventListener("click", function () { prendrePosition(false); });
-    btnCalculer.addEventListener("click", calculer_);
+    btnCalculer.addEventListener("click", enLigne ? calculerEnLigne : calculer_);
+
+    if (enLigne) {
+      var affiche = Trajets.courant();
+      if (affiche && affiche.mode === modeActif) montrer(affiche); else inviter();
+      Trajets.rendreGardes(zoneGardes, rouvrir);
+    }
+    if (options.focusMode && boutonMode) boutonMode.focus({ preventScroll: true });
 
     if (!etat.depart) {
       if (Carte.positionConnue()) {
@@ -632,7 +778,9 @@ var Itineraires = (function () {
 
   function initialiser() {
     var chip = document.getElementById("chip-itineraire");
-    if (chip) chip.addEventListener("click", ouvrir);
+    // pas `ouvrir` directement : elle recevrait l'événement du clic à la
+    // place de ses options
+    if (chip) chip.addEventListener("click", function () { ouvrir(); });
   }
 
   return {

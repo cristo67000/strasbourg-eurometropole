@@ -150,6 +150,184 @@ var Outils = (function () {
     return m ? m[3] + "/" + m[2] + "/" + m[1] : (texte || "");
   }
 
+  // ---------- distances et durées ----------
+
+  /* Distance en mètres entre deux points (formule de haversine) : exacte au
+     mètre près à l'échelle d'une trace GPS, où les écarts s'additionnent. */
+  function distanceM(lat1, lon1, lat2, lon2) {
+    var rad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 6371008.8 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  /* 850 -> « 850 m », 3240 -> « 3,2 km », 12600 -> « 13 km » */
+  function distanceTexte(metres) {
+    if (!(metres >= 0)) return "";
+    var arrondi = Math.round(metres);
+    if (arrondi < 1000) return arrondi + " m";      // 999,6 m s'écrit « 1,0 km », pas « 1000 m »
+    var km = arrondi / 1000;
+    return (km < 10 ? km.toFixed(1).replace(".", ",") : String(Math.round(km))) + " km";
+  }
+
+  /* 40 -> « moins d'une minute », 700 -> « 12 min », 3900 -> « 1 h 05 » */
+  function dureeTexte(secondes) {
+    if (!(secondes >= 0)) return "";
+    var minutes = Math.round(secondes / 60);
+    if (minutes < 1) return "moins d'une minute";
+    if (minutes < 60) return minutes + " min";
+    var h = Math.floor(minutes / 60), mn = minutes % 60;
+    return mn ? h + " h " + (mn < 10 ? "0" : "") + mn : h + " h";
+  }
+
+  // ---------- GPX ----------
+
+  /* Texte sûr dans un fichier XML : les cinq caractères réservés sont
+     remplacés, les caractères de contrôle interdits par XML 1.0 retirés (un
+     nom de lieu personnel collé depuis ailleurs peut en contenir). */
+  function echapperXml(texte) {
+    return String(texte === undefined || texte === null ? "" : texte)
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, "")
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  }
+
+  /* Fichier GPX 1.1 à une seule trace (<trk>), le format que relisent le plus
+     largement les applis de randonnée et de vélo et les compteurs GPS.
+     points : [lon, lat, altitude en m ou null, horodatage en ms ou null] —
+     seuls lon et lat sont obligatoires. options : { type, date } — `type`
+     vaut « walking » ou « cycling », `date` celle du fichier (ms). */
+  function gpx(nom, points, options) {
+    options = options || {};
+    var lignes = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<gpx version="1.1" creator="Strasbourg &amp; Eurométropole" xmlns="http://www.topografix.com/GPX/1/1">',
+      "  <metadata>",
+      "    <name>" + echapperXml(nom) + "</name>"
+    ];
+    if (isFinite(options.date)) lignes.push("    <time>" + new Date(options.date).toISOString() + "</time>");
+    lignes.push("  </metadata>", "  <trk>", "    <name>" + echapperXml(nom) + "</name>");
+    if (options.type) lignes.push("    <type>" + echapperXml(options.type) + "</type>");
+    lignes.push("    <trkseg>");
+    points.forEach(function (p) {
+      if (!isFinite(p[0]) || !isFinite(p[1])) return;
+      var dedans = "";
+      if (p[2] !== null && p[2] !== undefined && isFinite(p[2])) dedans += "<ele>" + (Math.round(p[2] * 10) / 10) + "</ele>";
+      if (p[3] !== null && p[3] !== undefined && isFinite(p[3])) dedans += "<time>" + new Date(p[3]).toISOString() + "</time>";
+      lignes.push('      <trkpt lat="' + Number(p[1]).toFixed(6) + '" lon="' + Number(p[0]).toFixed(6) + '">' + dedans + "</trkpt>");
+    });
+    lignes.push("    </trkseg>", "  </trk>", "</gpx>", "");
+    return lignes.join("\n");
+  }
+
+  var TYPE_GPX = "application/gpx+xml";
+
+  /* « Gare Centrale → République » -> « gare-centrale-republique » */
+  function nomFichier(texte) {
+    var net = String(texte || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+    return net || "trace";
+  }
+
+  /* Enregistre un fichier fabriqué dans la page. */
+  function telecharger(nom, contenu, type) {
+    var url = URL.createObjectURL(new Blob([contenu], { type: type }));
+    var lien = el("a");
+    lien.href = url;
+    lien.download = nom;
+    lien.hidden = true;
+    document.body.appendChild(lien);
+    lien.click();
+    // révoquer tout de suite annule le téléchargement sur certains Safari
+    setTimeout(function () { lien.remove(); URL.revokeObjectURL(url); }, 10000);
+  }
+
+  function fichier(nom, contenu, type) {
+    try { return new File([contenu], nom, { type: type }); } catch (e) { return null; }
+  }
+
+  /* Le navigateur sait-il passer ce fichier à une autre appli (feuille de
+     partage du téléphone) ? Vrai sur iPhone ; Chrome sur Android ne partage
+     que quelques types de fichiers, et répond lui-même non pour le reste. */
+  function partagePossible(nom, type) {
+    if (typeof navigator === "undefined" || !navigator.share || !navigator.canShare) return false;
+    var f = fichier(nom, "", type);
+    try { return !!f && navigator.canShare({ files: [f] }); } catch (e) { return false; }
+  }
+
+  /* Ouvre la feuille de partage ; la promesse échoue avec « AbortError » si
+     l'utilisateur la referme sans rien choisir. */
+  function partager(nom, contenu, type) {
+    var f = fichier(nom, contenu, type);
+    if (!f) return Promise.reject(new Error("partage indisponible"));
+    return navigator.share({ files: [f], title: nom });
+  }
+
+  /* Boutons d'export d'un fichier GPX : « Exporter en GPX » (téléchargement)
+     et, là où le téléphone le permet, « Partager » — sur iPhone, c'est le
+     chemin le plus sûr vers l'appli Fichiers ou une appli de randonnée, une
+     appli installée sur l'écran d'accueil ne téléchargeant pas toujours.
+     `fabriquer` renvoie { nom, contenu } au moment du clic. */
+  function boutonsGpx(fabriquer, surErreur) {
+    var boutons = [bouton("Exporter en GPX", null, function () {
+      var f = fabriquer();
+      telecharger(f.nom, f.contenu, TYPE_GPX);
+    })];
+    if (partagePossible("trace.gpx", TYPE_GPX)) {
+      boutons.push(bouton("Partager", null, function () {
+        var f = fabriquer();
+        partager(f.nom, f.contenu, TYPE_GPX).catch(function (e) {
+          if (e && e.name === "AbortError") return;      // feuille refermée
+          if (surErreur) surErreur("Partage impossible sur cet appareil : utilisez « Exporter en GPX ».");
+        });
+      }));
+    }
+    return boutons;
+  }
+
+  // ---------- stockage sur l'appareil ----------
+
+  /* Petit magasin IndexedDB à clé automatique (`id`), un par module qui en a
+     besoin : itinéraires gardés, traces GPS. Rien n'en sort. La base n'est
+     ouverte qu'au premier usage. */
+  function magasin(base, nomMagasin) {
+    var ouverte = null;
+
+    function ouvrir() {
+      if (ouverte) return ouverte;
+      ouverte = new Promise(function (resolve, reject) {
+        if (typeof indexedDB === "undefined") { reject(new Error("stockage indisponible")); return; }
+        var requete = indexedDB.open(base, 1);
+        requete.onupgradeneeded = function () {
+          requete.result.createObjectStore(nomMagasin, { keyPath: "id", autoIncrement: true });
+        };
+        requete.onsuccess = function () { resolve(requete.result); };
+        requete.onerror = function () { reject(requete.error || new Error("stockage indisponible")); };
+      });
+      // un échec (navigation privée, quota) ne doit pas être définitif
+      ouverte.catch(function () { ouverte = null; });
+      return ouverte;
+    }
+
+    function operation(mode, faire) {
+      return ouvrir().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          var requete = faire(db.transaction(nomMagasin, mode).objectStore(nomMagasin));
+          requete.onsuccess = function () { resolve(requete.result); };
+          requete.onerror = function () { reject(requete.error); };
+        });
+      });
+    }
+
+    return {
+      tout: function () { return operation("readonly", function (m) { return m.getAll(); }); },
+      ajouter: function (entree) { return operation("readwrite", function (m) { return m.add(entree); }); },
+      remplacer: function (entree) { return operation("readwrite", function (m) { return m.put(entree); }); },
+      supprimer: function (id) { return operation("readwrite", function (m) { return m.delete(id); }); }
+    };
+  }
+
   return {
     el: el,
     bouton: bouton,
@@ -161,6 +339,15 @@ var Outils = (function () {
     blocHoraires: blocHoraires,
     messageErreur: messageErreur,
     messagePosition: messagePosition,
-    dateLisible: dateLisible
+    dateLisible: dateLisible,
+    distanceM: distanceM,
+    distanceTexte: distanceTexte,
+    dureeTexte: dureeTexte,
+    echapperXml: echapperXml,
+    gpx: gpx,
+    nomFichier: nomFichier,
+    telecharger: telecharger,
+    boutonsGpx: boutonsGpx,
+    magasin: magasin
   };
 })();

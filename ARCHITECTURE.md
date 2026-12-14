@@ -44,7 +44,9 @@ Deux régimes de fonctionnement :
 | Horaires CTS | Horaires théoriques GTFS embarqués | Passages temps réel (SIRI Lite) |
 | Trains | Horaires théoriques TER embarqués | Retards / perturbations (API SNCF) |
 | Musées | Horaires + tarifs figés au dernier build | Expositions en cours actualisées |
-| Itinéraires | Calcul local (algorithme CSA) | idem + prise en compte des retards |
+| Itinéraires en transports | Calcul local (algorithme CSA) | idem + prise en compte des retards |
+| Itinéraires à pied, à vélo | Ceux déjà gardés ; pas de nouveau calcul | Service de routage public (§ 3.7) |
+| Trace GPS, export GPX | Sur l'appareil | idem |
 
 ---
 
@@ -228,7 +230,10 @@ réel. D'où (a) une **égalité tranchée en faveur de moins de marche**, et (b
 cela l'app conseillait onze minutes de marche pour prendre un tram qui passait de
 toute façon à l'arrêt de départ.
 
-La géolocalisation reste **100 % locale** (même principe que vos autres apps — jamais envoyée).
+La géolocalisation reste **100 % locale** (même principe que vos autres apps — jamais
+envoyée). Une seule exception, décidée en décembre 2026 et décrite au § 3.7 : le
+départ et l'arrivée d'un itinéraire **à pied ou à vélo**, envoyés à un service de
+routage quand l'utilisateur appuie sur « Calculer ».
 
 ### 3.4 Tarifs (hors ligne) — *réalisé, non prévu au départ*
 
@@ -308,6 +313,119 @@ Deux ajustements faits en cours de route :
    pour le reste de la session — carte sans arrêts CTS, sans message d'erreur visible.
    Corrigé avec un accesseur dédié `Reseau.reseauPret()` qui vérifie les données
    elles-mêmes.
+
+### 3.7 Itinéraires à pied et à vélo, trace GPS — *réalisé (décembre 2026)*
+
+Le panneau « Itinéraire » a trois modes : **Transports** (§ 3.3, inchangé, par
+défaut), **À pied**, **À vélo**. Le dernier mode utilisé est repris à l'ouverture
+suivante. S'y ajoutent l'export GPX de l'itinéraire calculé et l'enregistrement du
+trajet réellement parcouru (trace GPS).
+
+**Repris de l'appli Soest** (`C:\…\soest`, `itineraires.js` et `navigation.js`) :
+le serveur public Valhalla pour le vélo, le décodage de sa polyligne, la feuille de
+route en français, l'itinéraire gardé en IndexedDB pour être revu sans réseau,
+l'écriture GPX, la trace par `watchPosition` avec écran maintenu allumé.
+**Non repris** : le calcul piéton sur l'appareil (graphe OpenStreetMap embarqué,
+`routage.js` + `build/pieton.py`). L'emprise de Strasbourg est quatre fois celle
+de Soest et bien plus dense : plusieurs Mo de plus à la première visite, que
+l'audit venait de ramener à 4,7 Mo, et un script de build de plus. Décision de
+l'utilisateur (14/12/2026) : tout en ligne. Le graphe embarqué reste une évolution
+possible ; `Trajets.calculer` est le seul point à changer. Non repris non plus : le
+guidage pas à pas, la voiture, le recalcul en route.
+
+**Service de routage.** Aucun build, aucune clé :
+
+| | Valhalla (principal) | BRouter (secours) |
+|---|---|---|
+| Serveur | `valhalla1.openstreetmap.de`, association FOSSGIS | `brouter.de` |
+| À pied | `costing: pedestrian` | profil `hiking-mountain` |
+| À vélo | `costing: bicycle`, `bicycle_type: Hybrid`, `use_roads: 0.1` | profil `trekking` |
+| Requête | POST, points dans le corps | GET, points dans l'adresse (seule forme acceptée) |
+| Réponse | tracé, distance, durée, étapes en français | tracé avec altitude, distance |
+
+`use_roads` va de 0 (rester sur pistes et voies cyclables) à 1 (à l'aise parmi les
+voitures), 0,5 par défaut : c'est le réglage qui fait « privilégier les pistes et
+bandes cyclables ». BRouter ne sert que si Valhalla est injoignable, en erreur ou
+muet pendant 12 s — pas quand Valhalla répond « aucun chemin », qui est une réponse.
+Sa durée à vélo suppose 22 km/h en ville : elle est recalculée à 15 km/h (4,7 km/h
+à pied) ; il ne fournit pas de feuille de route.
+
+**Limites, à connaître.** Ce sont des serveurs de démonstration tenus par des
+bénévoles : aucune garantie de disponibilité, usage raisonnable exigé (limitation
+de débit côté serveur). Valhalla demande aux applis publiées de s'annoncer par un
+en-tête `X-Client-Id` (fait : le nom du site, identique pour tous) **et de le
+signaler dans ses discussions GitHub — à faire par le propriétaire du dépôt.** Pas
+d'itinéraire sans réseau, sauf ceux déjà gardés. Les données sont celles
+d'OpenStreetMap chez le serveur, pas celles du fond de carte embarqué : un écart de
+quelques semaines est possible. Durées indicatives.
+
+**Confidentialité : la seule exception à « rien ne sort de l'appareil ».** Elle est
+bornée par le code et vérifiée par des tests :
+
+- rien ne part sans un appui sur « Calculer » — le calcul automatique dès que
+  départ et arrivée sont connus (§ 12) ne vaut que pour les transports ; sinon
+  « M'y rendre » depuis une fiche aurait envoyé la position sans un geste ;
+- le serveur reçoit deux points arrondis à 5 décimales (un mètre) et un profil :
+  ni nom de lieu, ni identifiant, ni cookie (`credentials: omit`), ni adresse de la
+  page (`referrerPolicy: no-referrer`) ;
+- la phrase qui le dit est affichée dans le panneau **avant** l'appui, et reprise
+  dans « À propos » ;
+- `connect-src` n'autorise que ces deux serveurs de plus ; un test compare la
+  directive aux adresses écrites dans `trajets.js` ;
+- la trace GPS, elle, ne sort jamais : `traces.js` ne fait aucun appel réseau.
+
+**Point sur la carte.** Départ et destination peuvent être un lieu de la recherche,
+la position, ou un point de la carte : bouton 📍, la fiche se ferme, un **viseur
+fixe** apparaît au centre, on déplace la carte dessous puis « Choisir ce point »
+(`Carte.choisirPoint`). Préféré au toucher : le doigt cache le point visé, et un
+toucher ouvre déjà la fiche de l'arrêt, du musée ou du commerce qui se trouve là.
+
+**Tracé.** Source `trajet-doux`, distincte de celle des transports (`trajet`) : la
+fiche occupe 56 % de l'écran, il faut pouvoir la fermer et garder le tracé — celui
+des transports s'efface à la fermeture, celui-ci reste jusqu'à « Effacer le tracé »,
+un autre calcul ou un changement de mode. `Carte.cadrer` cadre dans la partie de la
+carte que la barre et la fiche ne recouvrent pas.
+
+**Export GPX** (`Outils.gpx`) : GPX 1.1 à une trace `<trk>`, le format le plus
+largement relu ; `<type>` `walking` ou `cycling` ; altitude et heure par point quand
+on les a. « Exporter en GPX » télécharge le fichier ; « Partager » n'apparaît que là
+où le navigateur sait passer un fichier à une autre appli (`navigator.canShare`) —
+sur iPhone, c'est le chemin sûr vers Fichiers ou une appli de randonnée.
+
+**Trace GPS** (`traces.js`) : bouton ● de la carte (ou « Plus » → « Trace GPS »),
+« Démarrer » / « Arrêter et enregistrer », puis export. Pendant l'enregistrement, un
+chip rouge « ● Trace · 1,2 km » reste dans la barre. Stockage IndexedDB
+(`strasbourg-traces`), jamais transmis.
+
+- Un relevé n'entre dans la trace que s'il est précis (≤ 50 m), à plus de 4 m du
+  précédent (et de la moitié de sa propre imprécision : à l'arrêt, le GPS
+  « tremble » et allongerait la distance) et pas à plus de 180 km/h (saut du GPS).
+- **Un navigateur ne relève pas la position écran éteint ni en arrière-plan** : le
+  panneau le dit, et l'écran est tenu allumé (`navigator.wakeLock`, repris au retour
+  au premier plan). C'est la limite principale face à une appli native.
+- La trace en cours est écrite dans IndexedDB à chaque point pour les 30 premiers,
+  puis toutes les 20 s. Si le système ferme la page, la trace est retrouvée à la
+  réouverture, marquée « (interrompue) ».
+
+**Pièges rencontrés.**
+
+- *Écrire dans IndexedDB pendant `pagehide` ne suffit pas* : dans les essais,
+  l'écriture lancée à la fermeture de la page n'était pas retrouvée au rechargement.
+  D'où l'écriture au fil de l'eau ; `pagehide` reste un filet, pas le mécanisme.
+- *Nos couches arrivaient sous les lignes de tram.* Les couches du réseau attendent
+  le chargement des horaires et se posent donc après les nôtres : le tracé
+  disparaissait sous un tram empruntant la même rue. Dès qu'elles sont là, on
+  repasse une fois au-dessus (`moveLayer`), drapeau remis à zéro à chaque
+  reconstruction du style.
+- *« 999,6 m » s'affichait « 1000 m »* : arrondir avant de choisir l'unité.
+- *Le filtre anti-saut rejetait les déplacements des tests*, simulés en quelques
+  millisecondes : un test de trace doit laisser passer le temps d'un vrai pas.
+- *Un nom accessible qui contient « Arrivée »* aurait fait désigner deux contrôles
+  par `getByLabel('Arrivée')` : les boutons 📍 s'appellent « Choisir le point de
+  départ / la destination sur la carte ».
+
+**Non vérifié** : sur un iPhone et un téléphone Android réels (tout a été essayé
+dans Chromium, téléphone simulé) — voir la marche à suivre dans la pull request.
 
 ---
 
@@ -713,7 +831,9 @@ strasbourg-eurometropole/
   app.js                # socle carte, thèmes, 3D, recherche (namespace Carte) [fait]
   reseau.js             # données CTS+SNCF décodées, calendriers, connexions   [fait]
   transports.js         # couches carte, fiche arrêt, passages, tarifs         [fait]
-  itineraires.js        # moteur CSA et panneau d'itinéraire                   [fait]
+  itineraires.js        # moteur CSA et panneau d'itinéraire (trois modes)     [fait]
+  trajets.js            # à pied, à vélo : service de routage, tracé, GPX      [fait]
+  traces.js             # trace GPS : enregistrement, stockage, export GPX     [fait]
   horaires.js           # horaires d'ouverture OSM : état et résumé            [fait]
   musees.js             # couche carte, liste, fiches, photos                  [fait]
   commerces.js          # fiches des commerces, marqueurs pharmacies et bio    [fait]
@@ -804,6 +924,7 @@ Chaque phase livre une app utilisable ; le temps réel arrive volontairement en 
 | Licences | GTFS CTS/SNCF (ODbL/licence ouverte), OSM (ODbL) | Page « À propos » avec attributions (obligatoire) |
 | iOS Safari | Quota Cache Storage plus strict | Tester ; PMTiles < 60 Mo passe bien |
 | **Péremption du GTFS** | Les horaires embarqués expirent (CTS 09/06/2027, SNCF 31/05/2027) — et peuvent être faux avant, si un service de remplacement n'était pas encore publié | L'appli affiche la période et prévient 14 jours avant (§ 3.1, § 12) ; `verifie.py` contrôle les jours sans course ; régénérer à chaque changement d'horaires |
+| **Serveurs de routage publics** (§ 3.7) | Indisponibles, limités en débit, ou conditions d'usage modifiées | Deux serveurs indépendants ; message clair ; les transports et la trace GPS n'en dépendent pas ; un graphe embarqué reste possible |
 | **Perturbations et travaux** | Le GTFS théorique ne dit pas *pourquoi* un arrêt n'est plus desservi | L'API SIRI `general-message` (phase 7) fournit les infos trafic ; hors ligne, la fiche reste factuelle |
 
 ### Enseignements techniques des phases 1 à 4
